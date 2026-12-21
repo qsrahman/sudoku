@@ -370,7 +370,7 @@ Update this section as implementation proceeds.
 |---|---|---|
 | 1. Build foundation | Done (macOS) | Debug and Release build warning-free; 3 smoke tests pass via CTest. App launches and quits cleanly. clang-format not installed, so formatting was not run. Pins: nlohmann/json v3.12.0, Catch2 v3.16.1. |
 | 2. Board model and validation | Done (macOS) | `Board` model, index/peer helpers, candidates, conflict detection and `isSolved` in `sudoku_core`. 12 board tests (15 total) pass in Debug and Release with no warnings; the test binary has no wxWidgets symbols. clang-format not installed, so formatting was not run. |
-| 3. Solver and solution counting | Not started | |
+| 3. Solver and solution counting | Done (macOS) | MRV backtracking `solve`, `countSolutions(limit)` and `hasUniqueSolution` in `sudoku_core`; input never modified. 9 solver tests (24 total) pass in Debug and Release with no warnings. clang-format not installed, so formatting was not run. |
 | 4. Generator and difficulty | Not started | |
 | 5. Game state and controller | Not started | |
 | 6. Playable UI | Not started | |
