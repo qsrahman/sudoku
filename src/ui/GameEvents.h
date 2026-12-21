@@ -4,6 +4,9 @@
 
 namespace sudoku::ui {
 
+// Menu command id shared by the Game menu item and the header button.
+inline constexpr int ID_SHOW_STATISTICS = wxID_HIGHEST + 100;
+
 // Fired (and propagated up to the main frame) after any user action that may have changed the game.
 wxDECLARE_EVENT(EVT_GAME_CHANGED, wxCommandEvent);
 

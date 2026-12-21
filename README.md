@@ -2,9 +2,10 @@
 
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
-**Status:** Phases 1-7 done. The game is playable with logical hints (H), reveal, auto-filled notes and a Settings
-dialog, plus completion/failure dialogs. Saving, persisted settings and statistics are not implemented yet; settings reset on each launch.
-notes, and completion/failure dialogs. Hints, settings, saving and statistics are not implemented yet.
+
+**Status:** Phases 1-8 done. The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
+completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings and a Statistics
+dialog.
 
 ## Requirements
 
@@ -100,5 +101,14 @@ other solvers or sites will rate the same puzzle differently. Changing a techniq
 
 ## Data location
 
-Settings and saves will be stored under the per-user application data directory (via `wxStandardPaths`).
-Nothing is written yet.
+Everything is stored locally under the per-user application data directory (`wxStandardPaths`; on macOS
+`~/Library/Application Support/Sudoku/`):
+
+| File | Contents |
+|------|----------|
+| `settings.json` | Settings and window size/position |
+| `saves/current-game.json` | The game in progress (restored paused at launch) |
+| `saves/completed-games.json` | One record per finished game (completed, failed, abandoned); statistics are computed from it |
+
+Files are versioned JSON, written to a temporary file and renamed into place. An unreadable file is moved aside to
+`<name>.corrupt` and the app starts from defaults. Deleting the folder resets everything.

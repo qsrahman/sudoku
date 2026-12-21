@@ -48,6 +48,11 @@ public:
     // Resets the same puzzle to its original state with a fresh clock and counters (also the "Retry" after
     // a failed game).
     bool restart();
+    // Installs a saved game, replacing any current one, after checking it is internally consistent (valid
+    // unique puzzle, clues untouched, masks in range). The game is always restored Paused with a stopped
+    // clock and no undo history. Returns false, leaving the current game alone, if the state is invalid or
+    // already finished.
+    bool loadGame(GameState state);
     bool pause();
     bool resume();
     // Discards the current game. Returns true if it was unfinished (Active or Paused), so the caller can

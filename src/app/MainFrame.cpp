@@ -1,22 +1,31 @@
 #include "app/MainFrame.h"
 
+#include <algorithm>
 #include <optional>
 
 #include <wx/aboutdlg.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
+#include <wx/display.h>
 #include <wx/sizer.h>
+#include <wx/stdpaths.h>
 
 #include "sudoku/AppInfo.h"
 #include "ui/GameDialogs.h"
 #include "ui/GameEvents.h"
 #include "ui/SettingsDialog.h"
+#include "ui/StatisticsDialog.h"
 
 using namespace sudoku;
 
 namespace {
 
 constexpr int kClockIntervalMs = 250;  // display refresh only; elapsed time comes from the controller
+constexpr int kAutosaveIntervalMs = 30000;
+
+std::filesystem::path appDataDirectory() {
+    return std::filesystem::path(wxStandardPaths::Get().GetUserDataDir().ToStdString(wxConvUTF8));
+}
 
 #ifdef __WXOSX__
 constexpr const char* kRedoAccelerator = "\tCtrl+Shift+Z";
@@ -28,8 +37,13 @@ constexpr const char* kRedoAccelerator = "\tCtrl+Y";
 
 MainFrame::MainFrame()
     : wxFrame(nullptr, wxID_ANY, wxString::FromUTF8(appName().data(), appName().size())),
+      dataDir_(appDataDirectory()),
+      saves_(dataDir_ / "saves"),
+      settingsStore_(dataDir_),
+      log_(dataDir_ / "saves"),
       worker_(this),
-      clockTimer_(this) {
+      clockTimer_(this, ID_CLOCK_TIMER),
+      autosaveTimer_(this, ID_AUTOSAVE_TIMER) {
     SetClientSize(FromDIP(wxSize(960, 640)));
     SetMinClientSize(FromDIP(wxSize(420, 640)));
 
@@ -48,13 +62,26 @@ MainFrame::MainFrame()
     });
     Bind(wxEVT_CHAR_HOOK, &MainFrame::onCharHook, this);
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::onClose, this);
-    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); });
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); }, ID_CLOCK_TIMER);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { saveGame(true); }, ID_AUTOSAVE_TIMER);
 
+    const StoredSettings stored = settingsStore_.load();
+    settings_ = stored.settings;
     applySettings();
     panel_->setSelectedDifficulty(settings_.defaultDifficulty);
-    Centre();
+    restoreWindowGeometry();
     clockTimer_.Start(kClockIntervalMs);
-    requestNewGame(Difficulty::Easy, false);  // no saved game yet: start one straight away
+    autosaveTimer_.Start(kAutosaveIntervalMs);
+
+    // Resume the saved game (paused, so the player is ready); otherwise start a fresh one straight away.
+    const auto saved = saves_.load();
+    if (saved && controller_.loadGame(*saved)) {
+        shownStatus_ = GameStatus::Paused;
+        lastSaved_ = controller_.game();
+        syncUi();
+    } else {
+        requestNewGame(settings_.defaultDifficulty, false);
+    }
     panel_->focusBoard();
 }
 
@@ -63,6 +90,7 @@ void MainFrame::buildMenus() {
     game->Append(wxID_NEW, "New Game\tCtrl+N");
     game->Append(ID_RESTART, "Restart\tCtrl+R");
     game->Append(ID_PAUSE, "Pause\tCtrl+P");
+    game->Append(ui::ID_SHOW_STATISTICS, "Statistics...\tCtrl+T");
     game->AppendSeparator();
     game->Append(wxID_PREFERENCES, "Settings...\tCtrl+,");  // moves to the application menu on macOS
     game->AppendSeparator();
@@ -130,6 +158,7 @@ void MainFrame::bindMenuHandlers() {
          ID_ERASE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { onAbout(); }, wxID_ABOUT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { openSettings(); }, wxID_PREFERENCES);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { showStatistics(); }, ui::ID_SHOW_STATISTICS);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->hint(); }, ID_HINT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->revealValue(); }, ID_REVEAL);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->fillNotes(); }, ID_FILL_NOTES);
@@ -216,14 +245,23 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
     generating_ = false;
     const auto result = event.GetPayload<std::optional<GeneratedPuzzle>>();
     panel_->setGenerating(false);
+    // Replacing an unfinished game abandons it; replacing a completed or failed one records nothing more.
+    std::optional<GameRecord> abandoned;
+    if (unfinished()) {
+        abandoned = makeRecord(GameOutcome::Abandoned);
+    }
     if (!result || !controller_.startGame(*result)) {
         wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
                      wxOK | wxICON_WARNING, this);
         syncUi();
         return;
     }
+    if (abandoned) {
+        log_.append(*abandoned);
+    }
     controller_.clearSelection();
     shownStatus_ = GameStatus::Active;
+    saveGame(true);
     syncUi();
     panel_->focusBoard();
 }
@@ -238,9 +276,19 @@ void MainFrame::syncUi() {
     if (status != shownStatus_) {
         shownStatus_ = status;
         if (status == GameStatus::Completed || status == GameStatus::Failed) {
+            // A finished game is logged once, here, even if its dialog is never closed.
+            if (status == GameStatus::Completed) {
+                previousBest_ = bestTime(log_.records(), controller_.game()->difficulty);
+            }
+            log_.append(makeRecord(status == GameStatus::Completed ? GameOutcome::Completed
+                                                                    : GameOutcome::Failed));
+            saves_.clear();
+            lastSaved_.reset();
             CallAfter([this, status] { showEndDialog(status); });  // not from inside the event that caused it
+            return;
         }
     }
+    saveGame(false);
 }
 
 void MainFrame::showEndDialog(GameStatus status) {
@@ -249,7 +297,7 @@ void MainFrame::showEndDialog(GameStatus status) {
         return;  // the game moved on while the dialog was pending
     }
     if (status == GameStatus::Completed) {
-        if (ui::showCompletionDialog(this, *game, controller_.elapsed()) == ui::CompletionChoice::NewGame) {
+        if (ui::showCompletionDialog(this, *game, controller_.elapsed(), previousBest_) == ui::CompletionChoice::NewGame) {
             requestNewGame(panel_->selectedDifficulty(), false);
         }
     } else {
@@ -274,6 +322,9 @@ void MainFrame::onCharHook(wxKeyEvent& event) {
 
 void MainFrame::onClose(wxCloseEvent& event) {
     clockTimer_.Stop();
+    autosaveTimer_.Stop();
+    saveGame(true);
+    saveSettings();
     worker_.cancel();  // join the generator before anything it posts to can disappear
     event.Skip();      // continue with the default close, which destroys the frame
 }
@@ -286,6 +337,7 @@ void MainFrame::openSettings() {
     const bool difficultyChanged = edited.defaultDifficulty != settings_.defaultDifficulty;
     settings_ = edited;
     applySettings();
+    saveSettings();
     if (difficultyChanged) {
         panel_->setSelectedDifficulty(settings_.defaultDifficulty);
     }
@@ -299,6 +351,64 @@ void MainFrame::applySettings() {
     controller_.setRules(rules);
     panel_->setDisplayOptions({ settings_.highlightConflicts, settings_.checkIncorrect });
     panel_->setTimerVisible(settings_.showTimer);
+}
+
+void MainFrame::showStatistics() {
+    if (ui::showStatisticsDialog(this, log_.statistics(unfinished())) && !log_.reset()) {
+        wxMessageBox("The statistics file could not be deleted.", "Sudoku", wxOK | wxICON_WARNING, this);
+    }
+}
+
+GameRecord MainFrame::makeRecord(GameOutcome outcome) const {
+    const GameState& game = *controller_.game();
+    return { outcome, game.difficulty, std::chrono::duration_cast<std::chrono::milliseconds>(controller_.elapsed()),
+             game.mistakes, game.hints };
+}
+
+void MainFrame::saveGame(bool force) {
+    const auto& game = controller_.game();
+    if (!game || (game->status != GameStatus::Active && game->status != GameStatus::Paused)) {
+        return;
+    }
+    // Selection moves are not worth a write; everything that defines the game's progress is.
+    const bool unchanged = lastSaved_ && lastSaved_->playerValues == game->playerValues &&
+                           lastSaved_->notes == game->notes && lastSaved_->status == game->status &&
+                           lastSaved_->mistakes == game->mistakes && lastSaved_->hints == game->hints &&
+                           lastSaved_->puzzle == game->puzzle;
+    if (unchanged && !force) {
+        return;
+    }
+    GameState state = *game;
+    state.elapsed = controller_.elapsed();
+    if (saves_.save(state)) {
+        lastSaved_ = state;
+    }
+}
+
+void MainFrame::saveSettings() {
+    StoredSettings stored;
+    stored.settings = settings_;
+    if (!IsMaximized() && !IsIconized() && !IsFullScreen()) {
+        stored.window = WindowGeometry{ GetPosition().x, GetPosition().y, GetSize().x, GetSize().y };
+    } else if (const auto previous = settingsStore_.load().window) {
+        stored.window = previous;  // keep the last normal geometry
+    }
+    settingsStore_.save(stored);
+}
+
+void MainFrame::restoreWindowGeometry() {
+    const auto window = settingsStore_.load().window;
+    if (window) {
+        const wxSize minimum = GetMinSize();
+        const wxSize size(std::max(window->width, minimum.x), std::max(window->height, minimum.y));
+        // Only trust the position if it is still on a connected display (monitors come and go).
+        if (wxDisplay::GetFromPoint(wxPoint(window->x + 20, window->y + 20)) != wxNOT_FOUND) {
+            SetSize(wxRect(wxPoint(window->x, window->y), size));
+            return;
+        }
+        SetSize(size);
+    }
+    Centre();
 }
 
 void MainFrame::onAbout() {

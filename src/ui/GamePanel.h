@@ -51,6 +51,7 @@ private:
     GameController& controller_;
     SudokuBoardPanel* board_ = nullptr;
     wxBoxSizer* body_ = nullptr;
+    wxStaticText* title_ = nullptr;
     wxChoice* difficulty_ = nullptr;
     wxStaticText* timeLabel_ = nullptr;
     wxStaticText* mistakesLabel_ = nullptr;

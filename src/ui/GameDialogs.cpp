@@ -64,9 +64,14 @@ int runSummaryDialog(wxWindow* parent, const wxString& title, const wxString& he
 }  // namespace
 
 CompletionChoice showCompletionDialog(wxWindow* parent, const GameState& state,
-                                      std::chrono::steady_clock::duration elapsed) {
-    const int result = runSummaryDialog(parent, "Puzzle complete", "Puzzle complete", "Well done!", state,
-                                        elapsed, "New Game", "Review Board", kSecondChoice);
+                                      std::chrono::steady_clock::duration elapsed,
+                                      std::optional<std::chrono::milliseconds> previousBest) {
+    const auto time = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
+    const wxString best = (!previousBest || time < *previousBest)
+                              ? wxString("New personal best!")
+                              : "Personal best: " + wxString::FromUTF8(formatElapsed(*previousBest));
+    const int result = runSummaryDialog(parent, "Puzzle complete", "Puzzle complete", best, state, elapsed,
+                                        "New Game", "Review Board", kSecondChoice);
     return result == kFirstChoice ? CompletionChoice::NewGame : CompletionChoice::ReviewBoard;
 }
 

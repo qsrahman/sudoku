@@ -17,11 +17,7 @@ std::chrono::steady_clock::time_point steadyNow() {
     return std::chrono::steady_clock::now();
 }
 
-}  // namespace
-
-GameController::GameController(NowFn now) : now_(now ? std::move(now) : NowFn(&steadyNow)) {}
-
-bool GameController::startGame(const Board& puzzle, const Board& solution, Difficulty difficulty) {
+bool isValidPuzzle(const Board& puzzle, const Board& solution) {
     if (!isSolved(solution) || hasConflicts(puzzle) || isSolved(puzzle)) {
         return false;
     }
@@ -30,7 +26,17 @@ bool GameController::startGame(const Board& puzzle, const Board& solution, Diffi
             return false;
         }
     }
-    if (!hasUniqueSolution(puzzle) || solve(puzzle) != solution) {
+    return hasUniqueSolution(puzzle) && solve(puzzle) == solution;
+}
+
+constexpr CandidateMask kAllDigits = 0x1FF;
+
+}  // namespace
+
+GameController::GameController(NowFn now) : now_(now ? std::move(now) : NowFn(&steadyNow)) {}
+
+bool GameController::startGame(const Board& puzzle, const Board& solution, Difficulty difficulty) {
+    if (!isValidPuzzle(puzzle, solution)) {
         return false;
     }
 
@@ -51,6 +57,31 @@ bool GameController::startGame(const GeneratedPuzzle& generated) {
         return false;
     }
     return startGame(generated.puzzle, generated.solution, *generated.difficulty.level);
+}
+
+bool GameController::loadGame(GameState state) {
+    if ((state.status != GameStatus::Active && state.status != GameStatus::Paused) ||
+        !isValidPuzzle(state.puzzle, state.solution) || state.elapsed < std::chrono::steady_clock::duration::zero() ||
+        state.mistakes < 0 || state.hints < 0 || (state.selected && !isValidCell(*state.selected))) {
+        return false;
+    }
+    for (std::size_t i = 0; i < state.playerValues.size(); ++i) {
+        const int cell = static_cast<int>(i);
+        const bool clue = !state.puzzle.isEmpty(cell);
+        if (state.playerValues[i] > kBoardSize || (clue && (state.playerValues[i] != 0 || state.notes[i] != 0)) ||
+            (state.playerValues[i] != 0 && state.notes[i] != 0) || (state.notes[i] & ~kAllDigits) != 0 ||
+            (state.countedMistakes[i] & ~kAllDigits) != 0) {
+            return false;
+        }
+    }
+    stopClock();
+    state.status = GameStatus::Paused;  // a restored game waits for the player to resume
+    game_ = std::move(state);
+    hint_.reset();
+    lastCountedHint_.reset();
+    undo_.clear();
+    redo_.clear();
+    return true;
 }
 
 void GameController::resetProgress() {

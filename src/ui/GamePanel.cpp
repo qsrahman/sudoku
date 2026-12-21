@@ -46,9 +46,10 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
 
     // Header: identity, difficulty and new game.
     auto* header = new wxBoxSizer(wxHORIZONTAL);
-    auto* title = new wxStaticText(this, wxID_ANY, "Sudoku");
-    title->SetFont(scaledFont(title->GetFont(), 1.6, wxFONTWEIGHT_BOLD));
-    header->Add(title, wxSizerFlags(1).CenterVertical());
+    title_ = new wxStaticText(this, wxID_ANY, "Sudoku");
+    title_->SetFont(scaledFont(title_->GetFont(), 1.6, wxFONTWEIGHT_BOLD));
+    header->Add(title_, wxSizerFlags().CenterVertical());
+    header->AddStretchSpacer(1);  // keeps the buttons right-aligned while the title is hidden
 
     difficulty_ = new wxChoice(this, wxID_ANY);
     for (int d = 0; d < kDifficultyCount; ++d) {
@@ -61,6 +62,9 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
     auto* newGame = new wxButton(this, wxID_ANY, "New Game");
     newGame->SetToolTip("Start a new game at the selected difficulty");
     header->Add(newGame, wxSizerFlags().CenterVertical().Border(wxLEFT, spacing));
+    auto* statsButton = new wxButton(this, wxID_ANY, "Statistics");
+    statsButton->SetToolTip("Show your statistics");
+    header->Add(statsButton, wxSizerFlags().CenterVertical().Border(wxLEFT, spacing));
     auto* settingsButton = new wxButton(this, wxID_PREFERENCES, "Settings");
     settingsButton->SetToolTip("Open settings");
     header->Add(settingsButton, wxSizerFlags().CenterVertical().Border(wxLEFT, spacing));
@@ -75,6 +79,11 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
     root->Add(body_, 1, wxEXPAND);
     SetSizer(root);
 
+    statsButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        wxCommandEvent event(wxEVT_MENU, ID_SHOW_STATISTICS);  // same path as the menu item
+        event.SetEventObject(this);
+        GetParent()->GetEventHandler()->ProcessEvent(event);
+    });
     settingsButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         wxCommandEvent event(wxEVT_MENU, wxID_PREFERENCES);  // same path as the menu item
         event.SetEventObject(this);
@@ -216,6 +225,7 @@ void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
 void GamePanel::onSize(wxSizeEvent& event) {
     const bool wide = GetClientSize().x >= FromDIP(kSideBySideMinWidthDip);
     const int orientation = wide ? wxHORIZONTAL : wxVERTICAL;
+    title_->Show(wide);  // below the breakpoint the header buttons need the room
     if (body_->GetOrientation() != orientation) {
         body_->SetOrientation(orientation);
     }
