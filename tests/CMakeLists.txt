@@ -1,0 +1,10 @@
+# Engine, game and persistence tests link sudoku_core only; they must never link wxWidgets.
+list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+include(Catch)
+
+add_executable(sudoku_tests
+    test_smoke.cpp)
+target_link_libraries(sudoku_tests PRIVATE sudoku_core Catch2::Catch2WithMain)
+sudoku_enable_warnings(sudoku_tests)
+
+catch_discover_tests(sudoku_tests)
