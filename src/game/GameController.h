@@ -1,0 +1,129 @@
+#pragma once
+
+#include <bitset>
+#include <chrono>
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <optional>
+
+#include "game/GameState.h"
+#include "sudoku/PuzzleGenerator.h"
+#include "sudoku/SudokuBoard.h"
+
+namespace sudoku {
+
+struct GameRules {
+    // 0 = unlimited. Checked when a mistake is counted, so lowering it mid-game does not fail a game by
+    // itself.
+    int mistakeLimit = 0;
+    // When a value is entered, remove that digit from the notes of the cell's peers.
+    bool removePeerNotes = false;
+};
+
+// Owns the active game and enforces its rules. It does not depend on wxWidgets, and every mutating
+// operation returns whether it changed anything.
+//
+// Mistake rule: entering a digit that differs from the stored solution counts one mistake, but only the
+// first time that (cell, digit) pair is entered in the game. Clearing and re-entering the same wrong digit,
+// undo/redo, repaints and validation never count again. Restarting forgets which pairs were counted.
+//
+// Edits (values, notes, erase, undo, redo, hints) are accepted only while the game is Active. Reaching the
+// mistake limit makes the game Failed; filling the board correctly makes it Completed. Either stops the clock.
+class GameController {
+public:
+    using NowFn = std::function<std::chrono::steady_clock::time_point()>;
+    static constexpr std::size_t kMaxHistory = 256;  // undo steps kept (a snapshot is ~250 bytes)
+
+    // `now` is the monotonic time source; it defaults to std::chrono::steady_clock and exists so tests can
+    // control time.
+    explicit GameController(NowFn now = {});
+
+    // --- Lifecycle ---
+    // Starts a game, replacing any current one. Returns false (leaving the current game alone) unless the
+    // puzzle has an empty cell, no conflicts, matches `solution`, and has exactly that one solution.
+    bool startGame(const Board& puzzle, const Board& solution, Difficulty difficulty);
+    bool startGame(const GeneratedPuzzle& generated);
+    // Resets the same puzzle to its original state with a fresh clock and counters (also the "Retry" after
+    // a failed game).
+    bool restart();
+    bool pause();
+    bool resume();
+    // Discards the current game. Returns true if it was unfinished (Active or Paused), so the caller can
+    // record an abandoned game.
+    bool abandon();
+
+    // --- Selection (allowed in any state while a game exists) ---
+    bool selectCell(int cell);
+    // Moves the selection by whole rows/columns, staying inside the board. With no selection it selects
+    // the first cell.
+    bool moveSelection(int rowDelta, int colDelta);
+    void clearSelection();
+
+    // --- Editing (Active games only) ---
+    // Enters `digit` in an empty or player-filled cell; the same digit again clears it. Clears the cell's
+    // notes. Returns false for clues, invalid arguments or a non-Active game.
+    bool enterValue(int cell, int digit);
+    // Adds or removes a pencil mark. Only valid on empty, non-clue cells.
+    bool toggleNote(int cell, int digit);
+    // Clears a player value, or if the cell is empty, its notes.
+    bool eraseCell(int cell);
+    // The same actions on the selected cell: a digit key or number-pad press (a note in notes mode).
+    bool inputDigit(int digit);
+    bool eraseSelected();
+    void setNotesMode(bool on) { notesMode_ = on; }
+    void toggleNotesMode() { notesMode_ = !notesMode_; }
+    bool notesMode() const { return notesMode_; }
+
+    bool undo();
+    bool redo();
+    bool canUndo() const;
+    bool canRedo() const;
+
+    // Counts one hint used. Hints are never refunded, by undo or otherwise. Hint actions build on this.
+    bool registerHint();
+
+    void setRules(const GameRules& rules) { rules_ = rules; }
+    const GameRules& rules() const { return rules_; }
+
+    // --- Queries ---
+    bool hasGame() const { return game_.has_value(); }
+    const std::optional<GameState>& game() const { return game_; }
+    std::chrono::steady_clock::duration elapsed() const;
+
+    bool isClue(int cell) const;
+    // The displayed value: the clue, else the player's value, else 0.
+    int valueAt(int cell) const;
+    // Clues plus player values as a board.
+    Board currentBoard() const;
+    // A player value that differs from the solution.
+    bool isIncorrect(int cell) const;
+    // Filled cells that duplicate a digit in their row, column or box (independent of correctness).
+    std::bitset<kCellCount> conflicts() const;
+
+private:
+    struct EditSnapshot {
+        std::array<std::uint8_t, kCellCount> playerValues;
+        std::array<CandidateMask, kCellCount> notes;
+    };
+
+    bool isActive() const { return game_ && game_->status == GameStatus::Active; }
+    EditSnapshot snapshot() const;
+    void restore(const EditSnapshot& edit);
+    void recordEdit();  // push an undo step before a change and drop any redo steps
+    void startClock();
+    void stopClock();
+    void finish(GameStatus status);
+    void resetProgress();
+
+    NowFn now_;
+    GameRules rules_;
+    std::optional<GameState> game_;
+    bool notesMode_ = false;
+    bool running_ = false;
+    std::chrono::steady_clock::time_point runningSince_;
+    std::deque<EditSnapshot> undo_;
+    std::deque<EditSnapshot> redo_;
+};
+
+}  // namespace sudoku

@@ -1,0 +1,327 @@
+#include "game/GameController.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "sudoku/SudokuSolver.h"
+
+namespace sudoku {
+
+namespace {
+
+std::size_t sz(int value) {
+    return static_cast<std::size_t>(value);
+}
+
+std::chrono::steady_clock::time_point steadyNow() {
+    return std::chrono::steady_clock::now();
+}
+
+}  // namespace
+
+GameController::GameController(NowFn now) : now_(now ? std::move(now) : NowFn(&steadyNow)) {}
+
+bool GameController::startGame(const Board& puzzle, const Board& solution, Difficulty difficulty) {
+    if (!isSolved(solution) || hasConflicts(puzzle) || isSolved(puzzle)) {
+        return false;
+    }
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        if (!puzzle.isEmpty(cell) && puzzle.at(cell) != solution.at(cell)) {
+            return false;
+        }
+    }
+    if (!hasUniqueSolution(puzzle) || solve(puzzle) != solution) {
+        return false;
+    }
+
+    stopClock();
+    GameState state;
+    state.puzzle = puzzle;
+    state.solution = solution;
+    state.difficulty = difficulty;
+    game_ = state;
+    undo_.clear();
+    redo_.clear();
+    startClock();
+    return true;
+}
+
+bool GameController::startGame(const GeneratedPuzzle& generated) {
+    if (!generated.difficulty.level) {
+        return false;
+    }
+    return startGame(generated.puzzle, generated.solution, *generated.difficulty.level);
+}
+
+void GameController::resetProgress() {
+    GameState& state = *game_;
+    state.playerValues = {};
+    state.notes = {};
+    state.selected.reset();
+    state.elapsed = {};
+    state.mistakes = 0;
+    state.hints = 0;
+    state.countedMistakes = {};
+    state.status = GameStatus::Active;
+    undo_.clear();
+    redo_.clear();
+}
+
+bool GameController::restart() {
+    if (!game_) {
+        return false;
+    }
+    stopClock();
+    resetProgress();
+    startClock();
+    return true;
+}
+
+bool GameController::pause() {
+    if (!isActive()) {
+        return false;
+    }
+    stopClock();
+    game_->status = GameStatus::Paused;
+    return true;
+}
+
+bool GameController::resume() {
+    if (!game_ || game_->status != GameStatus::Paused) {
+        return false;
+    }
+    game_->status = GameStatus::Active;
+    startClock();
+    return true;
+}
+
+bool GameController::abandon() {
+    if (!game_) {
+        return false;
+    }
+    const bool unfinished =
+        game_->status == GameStatus::Active || game_->status == GameStatus::Paused;
+    stopClock();
+    game_.reset();
+    undo_.clear();
+    redo_.clear();
+    return unfinished;
+}
+
+bool GameController::selectCell(int cell) {
+    if (!game_ || !isValidCell(cell)) {
+        return false;
+    }
+    game_->selected = cell;
+    return true;
+}
+
+bool GameController::moveSelection(int rowDelta, int colDelta) {
+    if (!game_) {
+        return false;
+    }
+    if (!game_->selected) {
+        game_->selected = 0;
+        return true;
+    }
+    const int row = std::clamp(rowOf(*game_->selected) + rowDelta, 0, kBoardSize - 1);
+    const int col = std::clamp(colOf(*game_->selected) + colDelta, 0, kBoardSize - 1);
+    game_->selected = cellIndex(row, col);
+    return true;
+}
+
+void GameController::clearSelection() {
+    if (game_) {
+        game_->selected.reset();
+    }
+}
+
+GameController::EditSnapshot GameController::snapshot() const {
+    return { game_->playerValues, game_->notes };
+}
+
+void GameController::restore(const EditSnapshot& edit) {
+    game_->playerValues = edit.playerValues;
+    game_->notes = edit.notes;
+}
+
+void GameController::recordEdit() {
+    undo_.push_back(snapshot());
+    if (undo_.size() > kMaxHistory) {
+        undo_.pop_front();
+    }
+    redo_.clear();
+}
+
+bool GameController::enterValue(int cell, int digit) {
+    if (!isActive() || !isValidCell(cell) || !isValidDigit(digit) || isClue(cell)) {
+        return false;
+    }
+    GameState& state = *game_;
+    recordEdit();
+
+    if (state.playerValues[sz(cell)] == digit) {  // typing the same digit again clears the cell
+        state.playerValues[sz(cell)] = 0;
+        return true;
+    }
+
+    const CandidateMask bit = digitMask(digit);
+    state.playerValues[sz(cell)] = static_cast<std::uint8_t>(digit);
+    state.notes[sz(cell)] = 0;
+    if (rules_.removePeerNotes) {
+        for (const int peer : peersOf(cell)) {
+            state.notes[sz(peer)] = static_cast<CandidateMask>(state.notes[sz(peer)] & ~bit);
+        }
+    }
+
+    if (digit != state.solution.at(cell)) {
+        CandidateMask& counted = state.countedMistakes[sz(cell)];
+        if ((counted & bit) == 0) {
+            counted = static_cast<CandidateMask>(counted | bit);
+            ++state.mistakes;
+            if (rules_.mistakeLimit > 0 && state.mistakes >= rules_.mistakeLimit) {
+                finish(GameStatus::Failed);
+                return true;
+            }
+        }
+    }
+    if (isSolved(currentBoard())) {
+        finish(GameStatus::Completed);
+    }
+    return true;
+}
+
+bool GameController::toggleNote(int cell, int digit) {
+    if (!isActive() || !isValidCell(cell) || !isValidDigit(digit) || isClue(cell) ||
+        game_->playerValues[sz(cell)] != 0) {
+        return false;
+    }
+    recordEdit();
+    game_->notes[sz(cell)] = static_cast<CandidateMask>(game_->notes[sz(cell)] ^ digitMask(digit));
+    return true;
+}
+
+bool GameController::eraseCell(int cell) {
+    if (!isActive() || !isValidCell(cell) || isClue(cell)) {
+        return false;
+    }
+    GameState& state = *game_;
+    if (state.playerValues[sz(cell)] != 0) {
+        recordEdit();
+        state.playerValues[sz(cell)] = 0;
+        return true;
+    }
+    if (state.notes[sz(cell)] != 0) {
+        recordEdit();
+        state.notes[sz(cell)] = 0;
+        return true;
+    }
+    return false;
+}
+
+bool GameController::inputDigit(int digit) {
+    if (!game_ || !game_->selected) {
+        return false;
+    }
+    return notesMode_ ? toggleNote(*game_->selected, digit) : enterValue(*game_->selected, digit);
+}
+
+bool GameController::eraseSelected() {
+    if (!game_ || !game_->selected) {
+        return false;
+    }
+    return eraseCell(*game_->selected);
+}
+
+bool GameController::undo() {
+    if (!isActive() || undo_.empty()) {
+        return false;
+    }
+    redo_.push_back(snapshot());
+    restore(undo_.back());
+    undo_.pop_back();
+    return true;
+}
+
+bool GameController::redo() {
+    if (!isActive() || redo_.empty()) {
+        return false;
+    }
+    undo_.push_back(snapshot());
+    restore(redo_.back());
+    redo_.pop_back();
+    return true;
+}
+
+bool GameController::canUndo() const {
+    return isActive() && !undo_.empty();
+}
+
+bool GameController::canRedo() const {
+    return isActive() && !redo_.empty();
+}
+
+bool GameController::registerHint() {
+    if (!isActive()) {
+        return false;
+    }
+    ++game_->hints;
+    return true;
+}
+
+void GameController::startClock() {
+    runningSince_ = now_();
+    running_ = true;
+}
+
+void GameController::stopClock() {
+    if (running_ && game_) {
+        game_->elapsed += now_() - runningSince_;
+    }
+    running_ = false;
+}
+
+void GameController::finish(GameStatus status) {
+    stopClock();
+    game_->status = status;
+}
+
+std::chrono::steady_clock::duration GameController::elapsed() const {
+    if (!game_) {
+        return {};
+    }
+    return running_ ? game_->elapsed + (now_() - runningSince_) : game_->elapsed;
+}
+
+bool GameController::isClue(int cell) const {
+    return game_ && !game_->puzzle.isEmpty(cell);
+}
+
+int GameController::valueAt(int cell) const {
+    if (!game_ || !isValidCell(cell)) {
+        return 0;
+    }
+    return isClue(cell) ? game_->puzzle.at(cell) : game_->playerValues[sz(cell)];
+}
+
+Board GameController::currentBoard() const {
+    Board board;
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        board.set(cell, valueAt(cell));
+    }
+    return board;
+}
+
+bool GameController::isIncorrect(int cell) const {
+    if (!game_ || !isValidCell(cell) || isClue(cell)) {
+        return false;
+    }
+    const int value = game_->playerValues[sz(cell)];
+    return value != 0 && value != game_->solution.at(cell);
+}
+
+std::bitset<kCellCount> GameController::conflicts() const {
+    return findConflicts(currentBoard());
+}
+
+}  // namespace sudoku
