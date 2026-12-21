@@ -5,7 +5,9 @@ include(Catch)
 add_executable(sudoku_tests
     test_smoke.cpp
     test_board.cpp
-    test_solver.cpp)
+    test_solver.cpp
+    test_difficulty.cpp
+    test_generator.cpp)
 target_link_libraries(sudoku_tests PRIVATE sudoku_core Catch2::Catch2WithMain)
 sudoku_enable_warnings(sudoku_tests)
 

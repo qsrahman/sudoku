@@ -43,7 +43,9 @@ endfunction()
 add_library(sudoku_core STATIC
     src/sudoku/AppInfo.cpp
     src/sudoku/SudokuBoard.cpp
-    src/sudoku/SudokuSolver.cpp)
+    src/sudoku/SudokuSolver.cpp
+    src/sudoku/DifficultyEvaluator.cpp
+    src/sudoku/PuzzleGenerator.cpp)
 target_include_directories(sudoku_core PUBLIC src)
 target_compile_definitions(sudoku_core PRIVATE SUDOKU_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sudoku_core PUBLIC nlohmann_json::nlohmann_json)

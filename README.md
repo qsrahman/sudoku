@@ -3,8 +3,8 @@
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
 
-**Status:** Phases 1-2 done (build foundation, board model and validation). The application opens an empty
-window; gameplay is not implemented yet.
+**Status:** Phases 1-4 done (build foundation, board model, solver, generator and difficulty evaluator). The
+application opens an empty window; gameplay is not implemented yet.
 
 ## Requirements
 
@@ -59,6 +59,44 @@ ctest --test-dir build/release --output-on-failure
 - `sudoku_core` (static library): engine, game controller and persistence. It contains no wxWidgets code.
 - `sudoku` (executable): the wxWidgets application. All GUI code lives here.
 - `sudoku_tests` (executable): Catch2 tests, linked against `sudoku_core` only and registered with CTest.
+
+## Difficulty calibration (evaluator version 1)
+
+Difficulty is decided by the hardest logical technique a puzzle needs, applying the simplest applicable technique
+first (naked single, hidden single, pointing, box-line reduction, naked pair, hidden pair, naked triple, X-Wing).
+The bands are contiguous runs of that order:
+
+| Level | Hardest technique required |
+|---|---|
+| Easy | naked singles only |
+| Medium | hidden singles |
+| Hard | pointing, box-line reduction or naked pairs |
+| Expert | hidden pairs or naked triples |
+| Master | X-Wing |
+
+Generation removes clues in random order, keeping a removal only while the puzzle stays solvable with techniques
+up to the target's, so every puzzle is logically solvable and therefore has a unique solution (also re-checked
+with the solver). Easy, Medium and Hard additionally stop at a random clue count (34-40, 30-36 and 26-32) so the
+easier levels keep a fuller board; Expert and Master remove every clue that can go.
+
+Measured on 3000 generation attempts per level (a one-off run of a throwaway harness, release build, Apple
+silicon; not part of the repository):
+
+| Level | Attempts that hit the target | Clues (avg, range) | Score (avg, range) | Cost per attempt |
+|---|---|---|---|---|
+| Easy | 100% | 37.0 (34-40) | 44.0 (41-47) | ~0.1 ms |
+| Medium | 42% | 32.0 (30-36) | 56.1 (46-78) | ~0.2 ms |
+| Hard | 10% | 27.6 (26-32) | 76.7 (59-104) | ~0.5 ms |
+| Expert | 4% | 24.4 (21-27) | 96.5 (72-140) | ~2.6 ms |
+| Master | 0.4% | 24.2 (22-26) | 102.6 (82-122) | ~2.8 ms |
+
+"Score" is the sum of per-step technique weights. It overlaps heavily between levels, so the band is decided by
+technique, not score. The generator therefore retries (default 3000 attempts or 10 s): Master needs about 230
+attempts on average, roughly 0.7 s. If the budget runs out it returns a bundled, re-verified puzzle for the level.
+
+These bands are calibrated on this generator's output only. They are not universal Sudoku difficulty standards, and
+other solvers or sites will rate the same puzzle differently. Changing a technique, weight or band requires bumping
+`kEvaluatorVersion`.
 
 ## Data location
 
