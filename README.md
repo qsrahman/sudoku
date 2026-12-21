@@ -3,7 +3,8 @@
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
 
-**Status:** Phase 1 (build foundation). The application opens an empty window; gameplay is not implemented yet.
+**Status:** Phases 1-2 done (build foundation, board model and validation). The application opens an empty
+window; gameplay is not implemented yet.
 
 ## Requirements
 

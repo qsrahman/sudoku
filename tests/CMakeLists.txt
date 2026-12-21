@@ -3,7 +3,8 @@ list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 
 add_executable(sudoku_tests
-    test_smoke.cpp)
+    test_smoke.cpp
+    test_board.cpp)
 target_link_libraries(sudoku_tests PRIVATE sudoku_core Catch2::Catch2WithMain)
 sudoku_enable_warnings(sudoku_tests)
 
