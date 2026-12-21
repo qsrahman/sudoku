@@ -46,7 +46,8 @@ add_library(sudoku_core STATIC
     src/sudoku/SudokuSolver.cpp
     src/sudoku/DifficultyEvaluator.cpp
     src/sudoku/PuzzleGenerator.cpp
-    src/game/GameController.cpp)
+    src/game/GameController.cpp
+    src/game/TimeFormat.cpp)
 target_include_directories(sudoku_core PUBLIC src)
 target_compile_definitions(sudoku_core PRIVATE SUDOKU_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sudoku_core PUBLIC nlohmann_json::nlohmann_json)
@@ -56,7 +57,11 @@ sudoku_enable_warnings(sudoku_core)
 add_executable(sudoku WIN32 MACOSX_BUNDLE
     src/main.cpp
     src/app/SudokuApp.cpp
-    src/app/MainFrame.cpp)
+    src/app/MainFrame.cpp
+    src/app/GenerationWorker.cpp
+    src/ui/GamePanel.cpp
+    src/ui/SudokuBoardPanel.cpp
+    src/ui/GameDialogs.cpp)
 target_link_libraries(sudoku PRIVATE sudoku_core wxWidgets::wxWidgets)
 sudoku_enable_warnings(sudoku)
 

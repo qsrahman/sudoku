@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "game/GameController.h"
+#include "game/TimeFormat.h"
 #include "sudoku/SudokuSolver.h"
 
 using namespace sudoku;
@@ -665,4 +666,15 @@ TEST_CASE("selection stays on the board", "[game][selection]") {
         f.game.clearSelection();
         REQUIRE_FALSE(f.state().selected.has_value());
     }
+}
+
+TEST_CASE("elapsed time is formatted for display", "[game][timer]") {
+    REQUIRE(formatElapsed(0s) == "0:00");
+    REQUIRE(formatElapsed(9s) == "0:09");
+    REQUIRE(formatElapsed(65s) == "1:05");
+    REQUIRE(formatElapsed(59min + 59s) == "59:59");
+    REQUIRE(formatElapsed(1h) == "1:00:00");
+    REQUIRE(formatElapsed(3h + 7min + 4s) == "3:07:04");
+    REQUIRE(formatElapsed(1500ms) == "0:01");  // sub-second parts are dropped, not rounded
+    REQUIRE(formatElapsed(-5s) == "0:00");
 }

@@ -1,0 +1,276 @@
+#include "ui/SudokuBoardPanel.h"
+
+#include <algorithm>
+#include <memory>
+
+#include <wx/dcbuffer.h>
+#include <wx/graphics.h>
+
+#include "ui/GameEvents.h"
+
+namespace sudoku::ui {
+
+namespace {
+
+wxFont fontWithPixelHeight(double pixels, wxFontWeight weight) {
+    wxFont font(*wxNORMAL_FONT);
+    font.SetPixelSize(wxSize(0, std::max(1, static_cast<int>(pixels))));
+    font.SetWeight(weight);
+    return font;
+}
+
+void drawCentered(wxGraphicsContext& gc, const wxString& text, double x, double y, double w, double h) {
+    wxDouble textW = 0;
+    wxDouble textH = 0;
+    wxDouble descent = 0;
+    wxDouble leading = 0;
+    gc.GetTextExtent(text, &textW, &textH, &descent, &leading);
+    gc.DrawText(text, x + (w - textW) / 2, y + (h - textH) / 2);
+}
+
+}  // namespace
+
+SudokuBoardPanel::SudokuBoardPanel(wxWindow* parent, GameController& controller)
+    : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS), controller_(controller) {
+    SetBackgroundStyle(wxBG_STYLE_PAINT);  // we paint everything, through a buffered DC
+    SetName("Sudoku board");
+    SetMinSize(FromDIP(wxSize(270, 270)));
+    SetInitialSize(FromDIP(wxSize(480, 480)));
+    Bind(wxEVT_PAINT, &SudokuBoardPanel::onPaint, this);
+    Bind(wxEVT_LEFT_DOWN, &SudokuBoardPanel::onLeftDown, this);
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        Refresh();
+        event.Skip();
+    });
+    // Focus changes redraw the focus ring.
+    Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent& event) {
+        Refresh();
+        event.Skip();
+    });
+    Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
+        Refresh();
+        event.Skip();
+    });
+}
+
+void SudokuBoardPanel::setDisplayOptions(const DisplayOptions& options) {
+    options_ = options;
+    Refresh();
+}
+
+void SudokuBoardPanel::setPlaceholder(const wxString& text) {
+    placeholder_ = text;
+    Refresh();
+}
+
+SudokuBoardPanel::Geometry SudokuBoardPanel::geometry() const {
+    const wxSize size = GetClientSize();
+    const double margin = FromDIP(BoardMetrics::margin);
+    const double side = std::max(0.0, std::min(size.x, size.y) - 2 * margin);
+    Geometry g;
+    g.cell = side / 9;
+    g.left = (size.x - g.side()) / 2;
+    g.top = (size.y - g.side()) / 2;
+    return g;
+}
+
+int SudokuBoardPanel::cellAt(const wxPoint& point) const {
+    const Geometry g = geometry();
+    if (g.cell <= 0) {
+        return -1;
+    }
+    const double x = point.x - g.left;
+    const double y = point.y - g.top;
+    if (x < 0 || y < 0 || x >= g.side() || y >= g.side()) {
+        return -1;
+    }
+    return cellIndex(static_cast<int>(y / g.cell), static_cast<int>(x / g.cell));
+}
+
+void SudokuBoardPanel::notifyChanged() {
+    Refresh();
+    wxCommandEvent event(EVT_GAME_CHANGED, GetId());
+    event.SetEventObject(this);
+    ProcessWindowEvent(event);
+}
+
+void SudokuBoardPanel::onLeftDown(wxMouseEvent& event) {
+    SetFocus();
+    const auto& game = controller_.game();
+    if (!game) {
+        return;
+    }
+    if (game->status == GameStatus::Paused) {
+        controller_.resume();  // the paused board is hidden; a click brings it back
+        notifyChanged();
+        return;
+    }
+    const int cell = cellAt(event.GetPosition());
+    if (cell >= 0 && controller_.selectCell(cell)) {
+        notifyChanged();
+    }
+}
+
+void SudokuBoardPanel::onPaint(wxPaintEvent&) {
+    wxAutoBufferedPaintDC dc(this);
+    dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+    dc.Clear();
+
+    std::unique_ptr<wxGraphicsContext> gcPtr(wxGraphicsContext::Create(dc));
+    if (!gcPtr) {
+        return;
+    }
+    wxGraphicsContext& gc = *gcPtr;
+    gc.SetAntialiasMode(wxANTIALIAS_DEFAULT);
+
+    const Geometry g = geometry();
+    if (g.cell <= 0) {
+        return;
+    }
+    const auto pen = [&](const wxColour& colour, double widthDip) {
+        return gc.CreatePen(wxGraphicsPenInfo(colour).Width(FromDIP(1) * widthDip));
+    };
+    const auto cellX = [&](int col) { return g.left + col * g.cell; };
+    const auto cellY = [&](int row) { return g.top + row * g.cell; };
+
+    // Board surface.
+    gc.SetPen(wxNullGraphicsPen);
+    gc.SetBrush(gc.CreateBrush(wxBrush(palette_.boardBackground)));
+    gc.DrawRectangle(g.left, g.top, g.side(), g.side());
+
+    const auto& game = controller_.game();
+    const bool paused = game && game->status == GameStatus::Paused;
+
+    if (!game || paused) {
+        // No grid contents: the board is hidden while paused and empty while a puzzle is being generated.
+        if (!game) {
+            gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
+            for (int i = 0; i <= 9; ++i) {
+                gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
+                gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
+            }
+        }
+        const wxString title = paused ? wxString("Paused") : placeholder_;
+        gc.SetFont(fontWithPixelHeight(g.cell * 0.7, wxFONTWEIGHT_BOLD), palette_.overlayText);
+        drawCentered(gc, title, g.left, g.top, g.side(), g.side() - (paused ? g.cell : 0));
+        if (paused) {
+            gc.SetFont(fontWithPixelHeight(g.cell * 0.32, wxFONTWEIGHT_NORMAL), palette_.overlayText);
+            drawCentered(gc, "Click the board or press Resume to continue", g.left, g.top + g.cell * 1.2,
+                         g.side(), g.side());
+        }
+        gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
+        gc.SetBrush(wxNullGraphicsBrush);
+        gc.DrawRectangle(g.left, g.top, g.side(), g.side());
+        return;
+    }
+
+    const std::optional<int> selected = game->selected;
+    const int selectedValue = selected ? controller_.valueAt(*selected) : 0;
+    const auto conflicts = options_.showConflicts ? controller_.conflicts() : std::bitset<kCellCount>{};
+
+    const auto isRelatedToSelection = [&](int cell) {
+        return selected && cell != *selected &&
+               (rowOf(cell) == rowOf(*selected) || colOf(cell) == colOf(*selected) ||
+                boxOf(cell) == boxOf(*selected));
+    };
+    const auto isIncorrectShown = [&](int cell) {
+        return options_.showIncorrect && controller_.isIncorrect(cell);
+    };
+
+    // Cell backgrounds, from most to least specific.
+    gc.SetPen(wxNullGraphicsPen);
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        const bool isSelected = selected && cell == *selected;
+        const int value = controller_.valueAt(cell);
+        wxColour fill = palette_.boardBackground;
+        if (isSelected) {
+            fill = palette_.selectedFill;
+        } else if (conflicts.test(static_cast<std::size_t>(cell)) || isIncorrectShown(cell)) {
+            fill = palette_.warningFill;
+        } else if (selectedValue != 0 && value == selectedValue) {
+            fill = palette_.matchFill;
+        } else if (isRelatedToSelection(cell)) {
+            fill = palette_.peerFill;
+        }
+        if (fill != palette_.boardBackground) {
+            gc.SetBrush(gc.CreateBrush(wxBrush(fill)));
+            gc.DrawRectangle(cellX(colOf(cell)), cellY(rowOf(cell)), g.cell, g.cell);
+        }
+    }
+
+    // Grid: thin lines everywhere, then heavier lines on the 3x3 box boundaries.
+    gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
+    for (int i = 0; i <= 9; ++i) {
+        gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
+        gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
+    }
+    gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
+    for (int i = 0; i <= 9; i += 3) {
+        gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
+        gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
+    }
+
+    // Values and notes. Clues are bold and dark; the player's entries are regular weight in the accent
+    // colour, so the two differ by more than colour. Warnings add a shape: a border for a rule conflict and
+    // a cross mark for an incorrect entry.
+    const wxFont clueFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_BOLD);
+    const wxFont entryFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_NORMAL);
+    const wxFont noteFont = fontWithPixelHeight(g.cell * BoardMetrics::noteFontRatio, wxFONTWEIGHT_NORMAL);
+    const wxFont markFont = fontWithPixelHeight(g.cell * BoardMetrics::markFontRatio, wxFONTWEIGHT_BOLD);
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        const double x = cellX(colOf(cell));
+        const double y = cellY(rowOf(cell));
+        const int value = controller_.valueAt(cell);
+        const bool conflict = conflicts.test(static_cast<std::size_t>(cell));
+        const bool incorrect = isIncorrectShown(cell);
+
+        if (value != 0) {
+            const bool clue = controller_.isClue(cell);
+            const wxColour colour = (conflict || incorrect) ? palette_.warning
+                                    : clue                  ? palette_.clueText
+                                                            : palette_.playerText;
+            gc.SetFont(clue ? clueFont : entryFont, colour);
+            drawCentered(gc, wxString::Format("%d", value), x, y, g.cell, g.cell);
+        } else if (game->notes[static_cast<std::size_t>(cell)] != 0) {
+            gc.SetFont(noteFont, palette_.notesText);
+            const double sub = g.cell / 3;
+            for (int digit = 1; digit <= 9; ++digit) {
+                if ((game->notes[static_cast<std::size_t>(cell)] & digitMask(digit)) != 0) {
+                    drawCentered(gc, wxString::Format("%d", digit), x + ((digit - 1) % 3) * sub,
+                                 y + ((digit - 1) / 3) * sub, sub, sub);
+                }
+            }
+        }
+        if (conflict) {
+            const double inset = FromDIP(2);
+            gc.SetPen(pen(palette_.warning, BoardMetrics::conflictBorder));
+            gc.SetBrush(wxNullGraphicsBrush);
+            gc.DrawRectangle(x + inset, y + inset, g.cell - 2 * inset, g.cell - 2 * inset);
+        }
+        if (incorrect) {
+            gc.SetFont(markFont, palette_.warning);
+            drawCentered(gc, wxString::FromUTF8("\xC3\x97"), x + g.cell * 0.68, y + g.cell * 0.02,
+                         g.cell * 0.3, g.cell * 0.3);
+        }
+    }
+
+    // The selected cell stays obvious on top of every highlight.
+    if (selected) {
+        const double inset = FromDIP(1);
+        gc.SetPen(pen(palette_.selectionBorder, BoardMetrics::selectionBorder));
+        gc.SetBrush(wxNullGraphicsBrush);
+        gc.DrawRectangle(cellX(colOf(*selected)) + inset, cellY(rowOf(*selected)) + inset,
+                         g.cell - 2 * inset, g.cell - 2 * inset);
+    }
+
+    // Keyboard focus ring around the whole board.
+    if (HasFocus()) {
+        const double gap = FromDIP(3);
+        gc.SetPen(pen(palette_.focusRing, BoardMetrics::focusRing));
+        gc.SetBrush(wxNullGraphicsBrush);
+        gc.DrawRoundedRectangle(g.left - gap, g.top - gap, g.side() + 2 * gap, g.side() + 2 * gap,
+                                FromDIP(4));
+    }
+}
+
+}  // namespace sudoku::ui
