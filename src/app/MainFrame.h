@@ -5,6 +5,7 @@
 
 #include "app/GenerationWorker.h"
 #include "game/GameController.h"
+#include "game/Settings.h"
 #include "ui/GamePanel.h"
 
 class MainFrame : public wxFrame {
@@ -12,7 +13,7 @@ public:
     MainFrame();
 
 private:
-    enum MenuId { ID_RESTART = wxID_HIGHEST + 1, ID_PAUSE, ID_NOTES, ID_ERASE };
+    enum MenuId { ID_RESTART = wxID_HIGHEST + 1, ID_PAUSE, ID_NOTES, ID_ERASE, ID_HINT, ID_REVEAL, ID_FILL_NOTES };
 
     void buildMenus();
     void bindMenuHandlers();
@@ -32,6 +33,8 @@ private:
     void onCharHook(wxKeyEvent& event);
     void onClose(wxCloseEvent& event);
     void onAbout();
+    void openSettings();
+    void applySettings();
 
     sudoku::GameController controller_;
     sudoku::ui::GamePanel* panel_ = nullptr;
@@ -40,5 +43,5 @@ private:
     int currentRequest_ = 0;           // only the result of this request is accepted; older ones are stale
     bool generating_ = false;
     sudoku::GameStatus shownStatus_ = sudoku::GameStatus::Active;
-    bool confirmAbandon_ = true;       // becomes a setting in Phase 7
+    sudoku::Settings settings_;        // in memory only until Phase 8 adds persistence
 };

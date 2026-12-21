@@ -2,8 +2,8 @@
 
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
-
-**Status:** Phases 1-6 done. The game is playable: generate a puzzle, play with mouse and keyboard, pause, undo/redo,
+**Status:** Phases 1-7 done. The game is playable with logical hints (H), reveal, auto-filled notes and a Settings
+dialog, plus completion/failure dialogs. Saving, persisted settings and statistics are not implemented yet; settings reset on each launch.
 notes, and completion/failure dialogs. Hints, settings, saving and statistics are not implemented yet.
 
 ## Requirements

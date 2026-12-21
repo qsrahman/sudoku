@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "game/GameState.h"
+#include "sudoku/DifficultyEvaluator.h"
 #include "sudoku/PuzzleGenerator.h"
 #include "sudoku/SudokuBoard.h"
 
@@ -83,6 +84,25 @@ public:
     // Counts one hint used. Hints are never refunded, by undo or otherwise. Hint actions build on this.
     bool registerHint();
 
+    // --- Hints (Active games only) ---
+    enum class HintResult { Unavailable, Shown, Applied };
+    // Two-step logical hint. The first call finds the next deduction, keeps it as activeHint() without
+    // touching the board, and counts one hint (not again for the same deduction). The next call applies it:
+    // a single places its value; an elimination writes into the notes of the affected cells, first filling
+    // empty notes with computed candidates. Applying is one undo step. Any other edit, undo, redo or restart
+    // discards a shown hint. Unavailable means no logical deduction exists (nothing is counted).
+    //
+    // Deductions are computed from the clues plus the player's *correct* entries only, so a wrong entry can
+    // never produce a misleading hint.
+    HintResult requestHint();
+    const std::optional<Deduction>& activeHint() const { return hint_; }
+    void dismissHint() { hint_.reset(); }
+    // Enters the stored solution digit in the selected cell (counts one hint, never a mistake). False for
+    // clues, no selection, or a cell that is already correct.
+    bool revealSelected();
+    // Fills every empty cell's notes with its computed candidates, as one undo step.
+    bool fillCandidates();
+
     void setRules(const GameRules& rules) { rules_ = rules; }
     const GameRules& rules() const { return rules_; }
 
@@ -116,8 +136,12 @@ private:
     void finish(GameStatus status);
     void resetProgress();
 
+    Board hintBoard() const;
+
     NowFn now_;
     GameRules rules_;
+    std::optional<Deduction> hint_;
+    std::optional<Deduction> lastCountedHint_;
     std::optional<GameState> game_;
     bool notesMode_ = false;
     bool running_ = false;

@@ -10,6 +10,7 @@
 #include "sudoku/AppInfo.h"
 #include "ui/GameDialogs.h"
 #include "ui/GameEvents.h"
+#include "ui/SettingsDialog.h"
 
 using namespace sudoku;
 
@@ -49,6 +50,8 @@ MainFrame::MainFrame()
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::onClose, this);
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); });
 
+    applySettings();
+    panel_->setSelectedDifficulty(settings_.defaultDifficulty);
     Centre();
     clockTimer_.Start(kClockIntervalMs);
     requestNewGame(Difficulty::Easy, false);  // no saved game yet: start one straight away
@@ -61,11 +64,17 @@ void MainFrame::buildMenus() {
     game->Append(ID_RESTART, "Restart\tCtrl+R");
     game->Append(ID_PAUSE, "Pause\tCtrl+P");
     game->AppendSeparator();
+    game->Append(wxID_PREFERENCES, "Settings...\tCtrl+,");  // moves to the application menu on macOS
+    game->AppendSeparator();
     game->Append(wxID_EXIT);  // moves to the application menu on macOS
 
     auto* edit = new wxMenu;
     edit->Append(wxID_UNDO, wxString("Undo\tCtrl+Z"));
     edit->Append(wxID_REDO, wxString("Redo") + kRedoAccelerator);
+    edit->AppendSeparator();
+    edit->Append(ID_HINT, "Hint (H)");
+    edit->Append(ID_REVEAL, "Reveal Value");
+    edit->Append(ID_FILL_NOTES, "Fill Notes");
     edit->AppendSeparator();
     edit->AppendCheckItem(ID_NOTES, "Notes Mode (N)");
     edit->Append(ID_ERASE, "Erase Cell");
@@ -120,6 +129,10 @@ void MainFrame::bindMenuHandlers() {
          },
          ID_ERASE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { onAbout(); }, wxID_ABOUT);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { openSettings(); }, wxID_PREFERENCES);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->hint(); }, ID_HINT);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->revealValue(); }, ID_REVEAL);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { panel_->fillNotes(); }, ID_FILL_NOTES);
 
     // Menu items are enabled only when their action can do something.
     const auto enableWhen = [this](int id, auto condition) {
@@ -136,6 +149,16 @@ void MainFrame::bindMenuHandlers() {
     });
     enableWhen(ID_NOTES, [status] { return status() == GameStatus::Active; });
     enableWhen(ID_ERASE, [status] { return status() == GameStatus::Active; });
+    enableWhen(ID_HINT, [status] { return status() == GameStatus::Active; });
+    enableWhen(ID_FILL_NOTES, [status] { return status() == GameStatus::Active; });
+    enableWhen(ID_REVEAL, [this] {
+        const auto& game = controller_.game();
+        if (!game || game->status != GameStatus::Active || !game->selected) {
+            return false;
+        }
+        const int cell = *game->selected;
+        return !controller_.isClue(cell) && (controller_.valueAt(cell) == 0 || controller_.isIncorrect(cell));
+    });
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
              event.Check(controller_.notesMode());
@@ -156,7 +179,7 @@ bool MainFrame::unfinished() const {
 }
 
 bool MainFrame::confirmDiscardingGame(const wxString& question, const wxString& action) {
-    if (!confirmAbandon_ || !unfinished()) {
+    if (!settings_.confirmAbandon || !unfinished()) {
         return true;
     }
     wxMessageDialog dialog(this, question, "Sudoku", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
@@ -206,6 +229,7 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
 }
 
 void MainFrame::syncUi() {
+    panel_->clearHintMessage();
     panel_->updateFromGame();
     if (!controller_.game()) {
         return;
@@ -252,6 +276,29 @@ void MainFrame::onClose(wxCloseEvent& event) {
     clockTimer_.Stop();
     worker_.cancel();  // join the generator before anything it posts to can disappear
     event.Skip();      // continue with the default close, which destroys the frame
+}
+
+void MainFrame::openSettings() {
+    Settings edited = settings_;
+    if (!ui::showSettingsDialog(this, edited)) {
+        return;
+    }
+    const bool difficultyChanged = edited.defaultDifficulty != settings_.defaultDifficulty;
+    settings_ = edited;
+    applySettings();
+    if (difficultyChanged) {
+        panel_->setSelectedDifficulty(settings_.defaultDifficulty);
+    }
+    syncUi();
+}
+
+void MainFrame::applySettings() {
+    GameRules rules;
+    rules.mistakeLimit = settings_.mistakeLimit;
+    rules.removePeerNotes = settings_.removePeerNotes;
+    controller_.setRules(rules);
+    panel_->setDisplayOptions({ settings_.highlightConflicts, settings_.checkIncorrect });
+    panel_->setTimerVisible(settings_.showTimer);
 }
 
 void MainFrame::onAbout() {

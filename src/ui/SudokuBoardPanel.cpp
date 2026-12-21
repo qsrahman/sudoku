@@ -1,7 +1,9 @@
 #include "ui/SudokuBoardPanel.h"
 
 #include <algorithm>
+#include <bitset>
 #include <memory>
+#include <optional>
 
 #include <wx/dcbuffer.h>
 #include <wx/graphics.h>
@@ -173,6 +175,21 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
                (rowOf(cell) == rowOf(*selected) || colOf(cell) == colOf(*selected) ||
                 boxOf(cell) == boxOf(*selected));
     };
+    // Cells of a shown hint: the pattern cells get a solid border, cells that lose candidates a dashed one.
+    std::bitset<kCellCount> hintPattern;
+    std::bitset<kCellCount> hintEliminated;
+    const std::optional<Deduction>& hint = controller_.activeHint();
+    if (hint) {
+        for (const int cell : hint->cells) {
+            hintPattern.set(static_cast<std::size_t>(cell));
+        }
+        if (hint->placeCell >= 0) {
+            hintPattern.set(static_cast<std::size_t>(hint->placeCell));
+        }
+        for (const Elimination& e : hint->eliminations) {
+            hintEliminated.set(static_cast<std::size_t>(e.cell));
+        }
+    }
     const auto isIncorrectShown = [&](int cell) {
         return options_.showIncorrect && controller_.isIncorrect(cell);
     };
@@ -187,6 +204,9 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
             fill = palette_.selectedFill;
         } else if (conflicts.test(static_cast<std::size_t>(cell)) || isIncorrectShown(cell)) {
             fill = palette_.warningFill;
+        } else if (hintPattern.test(static_cast<std::size_t>(cell)) ||
+                   hintEliminated.test(static_cast<std::size_t>(cell))) {
+            fill = palette_.hintFill;
         } else if (selectedValue != 0 && value == selectedValue) {
             fill = palette_.matchFill;
         } else if (isRelatedToSelection(cell)) {
@@ -240,6 +260,19 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
                                  y + ((digit - 1) / 3) * sub, sub, sub);
                 }
             }
+        }
+        if (hintPattern.test(static_cast<std::size_t>(cell)) || hintEliminated.test(static_cast<std::size_t>(cell))) {
+            const double inset = FromDIP(3);
+            const bool dashed = !hintPattern.test(static_cast<std::size_t>(cell));
+            gc.SetPen(gc.CreatePen(wxGraphicsPenInfo(palette_.hintBorder)
+                                       .Width(FromDIP(1) * BoardMetrics::conflictBorder)
+                                       .Style(dashed ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID)));
+            gc.SetBrush(wxNullGraphicsBrush);
+            gc.DrawRectangle(x + inset, y + inset, g.cell - 2 * inset, g.cell - 2 * inset);
+        }
+        if (hint && hint->placeCell == cell) {  // preview of the digit the hint would enter
+            gc.SetFont(entryFont, palette_.hintBorder);
+            drawCentered(gc, wxString::Format("%d", hint->placeDigit), x, y, g.cell, g.cell);
         }
         if (conflict) {
             const double inset = FromDIP(2);

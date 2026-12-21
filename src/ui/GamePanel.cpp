@@ -1,5 +1,6 @@
 #include "ui/GamePanel.h"
 
+#include <optional>
 #include <string>
 
 #include <wx/button.h>
@@ -60,6 +61,9 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
     auto* newGame = new wxButton(this, wxID_ANY, "New Game");
     newGame->SetToolTip("Start a new game at the selected difficulty");
     header->Add(newGame, wxSizerFlags().CenterVertical().Border(wxLEFT, spacing));
+    auto* settingsButton = new wxButton(this, wxID_PREFERENCES, "Settings");
+    settingsButton->SetToolTip("Open settings");
+    header->Add(settingsButton, wxSizerFlags().CenterVertical().Border(wxLEFT, spacing));
     root->Add(header, wxSizerFlags().Expand().Border(wxALL, spacing));
 
     // Body: the board with the controls beside it (or below it when narrow).
@@ -71,6 +75,11 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
     root->Add(body_, 1, wxEXPAND);
     SetSizer(root);
 
+    settingsButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        wxCommandEvent event(wxEVT_MENU, wxID_PREFERENCES);  // same path as the menu item
+        event.SetEventObject(this);
+        GetParent()->GetEventHandler()->ProcessEvent(event);
+    });
     newGame->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         wxCommandEvent event(EVT_NEW_GAME_REQUESTED, GetId());
         event.SetEventObject(this);
@@ -153,7 +162,55 @@ void GamePanel::buildControls() {
     });
     controls->Add(actions, wxSizerFlags().Expand());
 
+    auto* assists = new wxWrapSizer(wxHORIZONTAL);
+    const auto addAssist = [&](wxButton*& slot, const wxString& label, const wxString& tip, auto handler) {
+        slot = new wxButton(this, wxID_ANY, label);
+        slot->SetToolTip(tip);
+        slot->Bind(wxEVT_BUTTON, [this, handler](wxCommandEvent&) {
+            (this->*handler)();
+            focusBoard();
+        });
+        assists->Add(slot, wxSizerFlags().Border(wxRIGHT | wxBOTTOM, FromDIP(6)));
+    };
+    addAssist(hintButton_, "Hint", "Show the next logical step (H); press again to apply it", &GamePanel::hint);
+    addAssist(revealButton_, "Reveal", "Fill the selected cell with its solution digit", &GamePanel::revealValue);
+    addAssist(fillNotesButton_, "Fill Notes", "Fill every empty cell's notes with its possible digits",
+              &GamePanel::fillNotes);
+    controls->Add(assists, wxSizerFlags().Expand());
+
+    hintLabel_ = new wxStaticText(this, wxID_ANY, "");
+    controls->Add(hintLabel_, wxSizerFlags().Expand().Border(wxTOP, spacing / 2));
+
     body_->Add(controls, wxSizerFlags().Expand().Border(wxALL, spacing));
+}
+
+void GamePanel::hint() {
+    const auto result = controller_.requestHint();
+    notifyChanged();  // clears any old message through the frame, then redraws
+    if (result == GameController::HintResult::Unavailable && controller_.game() &&
+        controller_.game()->status == GameStatus::Active) {
+        hintMessage_ = "No logical hint is available here. Use Reveal to fill the selected cell.";
+        updateFromGame();
+    }
+}
+
+void GamePanel::revealValue() {
+    controller_.revealSelected();
+    notifyChanged();
+}
+
+void GamePanel::fillNotes() {
+    controller_.fillCandidates();
+    notifyChanged();
+}
+
+void GamePanel::setTimerVisible(bool visible) {
+    timeLabel_->Show(visible);
+    Layout();
+}
+
+void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
+    difficulty_->SetSelection(static_cast<int>(difficulty));
 }
 
 void GamePanel::onSize(wxSizeEvent& event) {
@@ -220,6 +277,19 @@ void GamePanel::updateFromGame() {
     undoButton_->Enable(controller_.canUndo());
     redoButton_->Enable(controller_.canRedo());
     pauseButton_->Enable(active || paused);
+    hintButton_->Enable(active);
+    hintButton_->SetLabel(controller_.activeHint() ? "Apply Hint" : "Hint");
+    const std::optional<int>& selected = game ? game->selected : std::optional<int>{};
+    revealButton_->Enable(active && selected && !controller_.isClue(*selected) &&
+                          (controller_.valueAt(*selected) == 0 || controller_.isIncorrect(*selected)));
+    fillNotesButton_->Enable(active);
+
+    wxString hintText = hintMessage_;
+    if (const auto& hint = controller_.activeHint()) {
+        hintText = text(std::string(techniqueName(hint->technique)) + ": " + describe(*hint));
+    }
+    hintLabel_->SetLabel(hintText);
+    hintLabel_->Wrap(FromDIP(260));
     pauseButton_->SetLabel(paused ? "Resume" : "Pause");
 
     board_->Refresh();
@@ -258,6 +328,9 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
         controller_.moveSelection(0, 1);
     } else if (key == WXK_BACK || key == WXK_DELETE) {
         controller_.eraseSelected();
+    } else if (key == 'H') {
+        hint();
+        return true;
     } else if (key == 'N') {  // wx reports letters as upper case
         controller_.toggleNotesMode();
     } else if ((key == WXK_SPACE || key == WXK_RETURN) && focus == board_ &&

@@ -61,7 +61,8 @@ add_executable(sudoku WIN32 MACOSX_BUNDLE
     src/app/GenerationWorker.cpp
     src/ui/GamePanel.cpp
     src/ui/SudokuBoardPanel.cpp
-    src/ui/GameDialogs.cpp)
+    src/ui/GameDialogs.cpp
+    src/ui/SettingsDialog.cpp)
 target_link_libraries(sudoku PRIVATE sudoku_core wxWidgets::wxWidgets)
 sudoku_enable_warnings(sudoku)
 

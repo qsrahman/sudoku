@@ -63,6 +63,8 @@ void GameController::resetProgress() {
     state.hints = 0;
     state.countedMistakes = {};
     state.status = GameStatus::Active;
+    hint_.reset();
+    lastCountedHint_.reset();
     undo_.clear();
     redo_.clear();
 }
@@ -103,6 +105,7 @@ bool GameController::abandon() {
         game_->status == GameStatus::Active || game_->status == GameStatus::Paused;
     stopClock();
     game_.reset();
+    hint_.reset();
     undo_.clear();
     redo_.clear();
     return unfinished;
@@ -146,6 +149,7 @@ void GameController::restore(const EditSnapshot& edit) {
 }
 
 void GameController::recordEdit() {
+    hint_.reset();
     undo_.push_back(snapshot());
     if (undo_.size() > kMaxHistory) {
         undo_.pop_front();
@@ -237,6 +241,7 @@ bool GameController::undo() {
     if (!isActive() || undo_.empty()) {
         return false;
     }
+    hint_.reset();
     redo_.push_back(snapshot());
     restore(undo_.back());
     undo_.pop_back();
@@ -247,6 +252,7 @@ bool GameController::redo() {
     if (!isActive() || redo_.empty()) {
         return false;
     }
+    hint_.reset();
     undo_.push_back(snapshot());
     restore(redo_.back());
     redo_.pop_back();
@@ -266,6 +272,80 @@ bool GameController::registerHint() {
         return false;
     }
     ++game_->hints;
+    return true;
+}
+
+Board GameController::hintBoard() const {
+    Board board;
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        const int value = valueAt(cell);
+        if (value != 0 && value == game_->solution.at(cell)) {
+            board.set(cell, value);
+        }
+    }
+    return board;
+}
+
+GameController::HintResult GameController::requestHint() {
+    if (!isActive()) {
+        return HintResult::Unavailable;
+    }
+    GameState& state = *game_;
+    const Board board = hintBoard();
+
+    if (!hint_) {
+        hint_ = nextDeduction(board);
+        if (!hint_) {
+            return HintResult::Unavailable;
+        }
+        if (hint_ != lastCountedHint_) {
+            ++state.hints;
+            lastCountedHint_ = hint_;
+        }
+        return HintResult::Shown;
+    }
+
+    const Deduction hint = *hint_;
+    hint_.reset();
+    if (hint.placeCell >= 0) {
+        enterValue(hint.placeCell, hint.placeDigit);
+        return HintResult::Applied;
+    }
+    const CandidateGrid grid = CandidateGrid::fromBoard(board);
+    recordEdit();
+    for (const Elimination& elimination : hint.eliminations) {
+        CandidateMask& notes = state.notes[sz(elimination.cell)];
+        if (notes == 0) {
+            notes = grid.cands[sz(elimination.cell)];
+        }
+        notes = static_cast<CandidateMask>(notes & ~elimination.digits);
+    }
+    return HintResult::Applied;
+}
+
+bool GameController::revealSelected() {
+    if (!isActive() || !game_->selected) {
+        return false;
+    }
+    const int cell = *game_->selected;
+    const int answer = game_->solution.at(cell);
+    if (isClue(cell) || valueAt(cell) == answer) {
+        return false;
+    }
+    enterValue(cell, answer);
+    ++game_->hints;
+    return true;
+}
+
+bool GameController::fillCandidates() {
+    if (!isActive()) {
+        return false;
+    }
+    const Board board = currentBoard();
+    recordEdit();
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        game_->notes[sz(cell)] = board.isEmpty(cell) ? candidates(board, cell) : CandidateMask{ 0 };
+    }
     return true;
 }
 

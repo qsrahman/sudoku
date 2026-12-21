@@ -26,9 +26,18 @@ public:
     void updateFromGame();
     // Re-reads just the clock.
     void updateTimer();
+    // Forgets a "no hint available" message once the player does anything else.
+    void clearHintMessage() { hintMessage_.clear(); }
     void setGenerating(bool generating);
     Difficulty selectedDifficulty() const;
     void focusBoard();
+    void setDisplayOptions(const DisplayOptions& options) { board_->setDisplayOptions(options); }
+    void setTimerVisible(bool visible);
+    void setSelectedDifficulty(Difficulty difficulty);
+    // Hint actions (buttons, menu and the H key share these). Each fires EVT_GAME_CHANGED.
+    void hint();
+    void revealValue();
+    void fillNotes();
 
     // Gameplay keys (digits, arrows, Backspace/Delete, N, Space/Enter to resume). Returns true if the key was
     // used. It declines whenever focus is in a control that needs the key itself (the difficulty dropdown).
@@ -47,6 +56,11 @@ private:
     wxStaticText* mistakesLabel_ = nullptr;
     wxStaticText* hintsLabel_ = nullptr;
     wxStaticText* statusLabel_ = nullptr;
+    wxStaticText* hintLabel_ = nullptr;
+    wxButton* hintButton_ = nullptr;
+    wxButton* revealButton_ = nullptr;
+    wxButton* fillNotesButton_ = nullptr;
+    wxString hintMessage_;
     std::array<wxButton*, 9> digitButtons_{};
     wxToggleButton* notesButton_ = nullptr;
     wxButton* eraseButton_ = nullptr;

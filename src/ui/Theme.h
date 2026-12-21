@@ -21,6 +21,8 @@ struct Palette {
     wxColour warningFill;
     wxColour overlayText;
     wxColour focusRing;
+    wxColour hintFill;
+    wxColour hintBorder;
 };
 
 inline Palette lightPalette() {
@@ -39,6 +41,8 @@ inline Palette lightPalette() {
     p.warningFill = wxColour(251, 227, 224);
     p.overlayText = wxColour(80, 78, 74);
     p.focusRing = wxColour(37, 99, 186);
+    p.hintFill = wxColour(255, 233, 168);
+    p.hintBorder = wxColour(176, 118, 0);
     return p;
 }
 
