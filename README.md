@@ -3,8 +3,8 @@
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
 
-**Status:** Phases 1-8 done. The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
-completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings and a Statistics
+**Status:** Phases 1-9 done. The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
+completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings, light/dark themes and a Statistics
 dialog.
 
 ## Requirements
@@ -98,6 +98,17 @@ attempts on average, roughly 0.7 s. If the budget runs out it returns a bundled,
 These bands are calibrated on this generator's output only. They are not universal Sudoku difficulty standards, and
 other solvers or sites will rate the same puzzle differently. Changing a technique, weight or band requires bumping
 `kEvaluatorVersion`.
+
+## Themes and accessibility
+
+- Theme is System (default), Light or Dark. System follows the OS appearance live. On macOS and GTK, forcing Light or
+  Dark switches the whole application, native controls and dialogs included, through `wxApp::SetAppearance`. On a
+  toolkit without that support only the board, panel and labels are recolored and native controls keep the system look.
+- All gameplay works from the keyboard: arrows move the selection, `1`-`9` enter digits or notes, `N` toggles notes,
+  `H` requests a hint, Backspace/Delete erase, Tab moves between controls. Warnings use shapes (borders, a mark) as
+  well as colour.
+- The board is a custom-drawn control and is not exposed to screen readers; the surrounding controls are native.
+- There are no animations and no sound.
 
 ## Data location
 

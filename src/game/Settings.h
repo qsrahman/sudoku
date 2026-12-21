@@ -4,9 +4,11 @@
 
 namespace sudoku {
 
-// User preferences that affect gameplay (SPECS section 15). Theme and window geometry are added where they
-// are implemented. Defaults are the specified ones.
+// User preferences (SPECS section 15; window geometry is stored separately). Defaults are the specified ones.
+enum class Theme { System, Light, Dark };
+
 struct Settings {
+    Theme theme = Theme::System;
     Difficulty defaultDifficulty = Difficulty::Easy;
     bool highlightConflicts = true;
     bool checkIncorrect = false;  // display only: mistakes are always counted

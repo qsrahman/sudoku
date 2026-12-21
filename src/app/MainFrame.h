@@ -43,6 +43,7 @@ private:
     void showStatistics();
     void openSettings();
     void applySettings();
+    void applyTheme();
 
     // Persistence. The game is saved after each change to values, notes, status or counters (not for
     // selection-only changes), every 30 s while running, and on close.

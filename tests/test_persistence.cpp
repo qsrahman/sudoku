@@ -208,6 +208,7 @@ TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings
     REQUIRE_FALSE(manager.load().window.has_value());
 
     StoredSettings stored;
+    stored.settings.theme = Theme::Dark;
     stored.settings.defaultDifficulty = Difficulty::Expert;
     stored.settings.highlightConflicts = false;
     stored.settings.checkIncorrect = true;
@@ -222,9 +223,10 @@ TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings
     REQUIRE(loaded.window == stored.window);
 
     writeRaw(manager.path(),
-             R"({"version":1,"defaultDifficulty":"Nonsense","mistakeLimit":500,"showTimer":"yes",
+             R"({"version":1,"theme":"purple","defaultDifficulty":"Nonsense","mistakeLimit":500,"showTimer":"yes",
                  "checkIncorrect":true,"window":{"x":1,"y":2,"width":0,"height":5}})");
     const StoredSettings partial = manager.load();
+    REQUIRE(partial.settings.theme == Theme::System);
     REQUIRE(partial.settings.defaultDifficulty == Difficulty::Easy);
     REQUIRE(partial.settings.mistakeLimit == 0);
     REQUIRE(partial.settings.showTimer);

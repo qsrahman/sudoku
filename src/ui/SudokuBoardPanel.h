@@ -21,6 +21,10 @@ class SudokuBoardPanel : public wxPanel {
 public:
     SudokuBoardPanel(wxWindow* parent, GameController& controller);
 
+    void setPalette(const Palette& palette) {
+        palette_ = palette;
+        Refresh();
+    }
     void setDisplayOptions(const DisplayOptions& options);
     // Shown on the empty board while no game exists (for example "Generating…").
     void setPlaceholder(const wxString& text);

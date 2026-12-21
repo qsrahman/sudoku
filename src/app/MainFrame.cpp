@@ -8,6 +8,7 @@
 #include <wx/msgdlg.h>
 #include <wx/display.h>
 #include <wx/sizer.h>
+#include <wx/settings.h>
 #include <wx/stdpaths.h>
 
 #include "sudoku/AppInfo.h"
@@ -62,6 +63,10 @@ MainFrame::MainFrame()
     });
     Bind(wxEVT_CHAR_HOOK, &MainFrame::onCharHook, this);
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::onClose, this);
+    Bind(wxEVT_SYS_COLOUR_CHANGED, [this](wxSysColourChangedEvent& event) {
+        applyTheme();  // the System theme follows the OS appearance live
+        event.Skip();
+    });
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); }, ID_CLOCK_TIMER);
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { saveGame(true); }, ID_AUTOSAVE_TIMER);
 
@@ -351,6 +356,24 @@ void MainFrame::applySettings() {
     controller_.setRules(rules);
     panel_->setDisplayOptions({ settings_.highlightConflicts, settings_.checkIncorrect });
     panel_->setTimerVisible(settings_.showTimer);
+    applyTheme();
+}
+
+void MainFrame::applyTheme() {
+    // Where the toolkit supports it (macOS, GTK), the whole application, native controls and dialogs
+    // included, switches appearance, so a forced Light or Dark theme is consistent. Where it does not, only
+    // the board and our own panel/labels are recolored and native controls keep the system look.
+    using Appearance = wxApp::Appearance;
+    const Appearance requested = settings_.theme == Theme::Light  ? Appearance::Light
+                                 : settings_.theme == Theme::Dark ? Appearance::Dark
+                                                                  : Appearance::System;
+    const bool nativeSwitched = wxTheApp->SetAppearance(requested) == wxApp::AppearanceResult::Ok;
+
+    const bool dark = settings_.theme == Theme::Dark ||
+                      (settings_.theme == Theme::System && wxSystemSettings::GetAppearance().IsDark());
+    panel_->setPalette(dark ? ui::darkPalette() : ui::lightPalette(),
+                       settings_.theme != Theme::System && !nativeSwitched);
+    Refresh();
 }
 
 void MainFrame::showStatistics() {

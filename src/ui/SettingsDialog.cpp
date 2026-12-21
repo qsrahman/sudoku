@@ -17,6 +17,15 @@ bool showSettingsDialog(wxWindow* parent, Settings& settings) {
     auto* root = new wxBoxSizer(wxVERTICAL);
 
     auto* grid = new wxFlexGridSizer(2, dialog.FromDIP(8), dialog.FromDIP(12));
+    grid->Add(new wxStaticText(&dialog, wxID_ANY, "Theme"), wxSizerFlags().CenterVertical());
+    auto* theme = new wxChoice(&dialog, wxID_ANY);
+    theme->Append("System");
+    theme->Append("Light");
+    theme->Append("Dark");
+    theme->SetSelection(static_cast<int>(settings.theme));
+    theme->SetToolTip("System follows the operating system. Light and Dark override it for the whole application");
+    grid->Add(theme);
+
     grid->Add(new wxStaticText(&dialog, wxID_ANY, "Default difficulty"), wxSizerFlags().CenterVertical());
     auto* difficulty = new wxChoice(&dialog, wxID_ANY);
     for (int d = 0; d < kDifficultyCount; ++d) {
@@ -57,6 +66,7 @@ bool showSettingsDialog(wxWindow* parent, Settings& settings) {
     if (dialog.ShowModal() != wxID_OK) {
         return false;
     }
+    settings.theme = static_cast<Theme>(theme->GetSelection());
     settings.defaultDifficulty = static_cast<Difficulty>(difficulty->GetSelection());
     settings.mistakeLimit = limit->GetValue();
     settings.highlightConflicts = conflicts->GetValue();

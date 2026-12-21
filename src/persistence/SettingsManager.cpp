@@ -40,6 +40,14 @@ StoredSettings SettingsManager::load() const {
             }
         }
     }
+    if (const auto it = doc.find("theme"); it != doc.end() && it->is_string()) {
+        const std::string name = it->get<std::string>();
+        if (name == "light") {
+            s.theme = Theme::Light;
+        } else if (name == "dark") {
+            s.theme = Theme::Dark;
+        }  // "system" and anything unknown keep the default
+    }
     readBool(doc, "highlightConflicts", s.highlightConflicts);
     readBool(doc, "checkIncorrect", s.checkIncorrect);
     readBool(doc, "removePeerNotes", s.removePeerNotes);
@@ -78,6 +86,7 @@ bool SettingsManager::save(const StoredSettings& stored) const {
     const Settings& s = stored.settings;
     json doc;
     doc["version"] = kSettingsVersion;
+    doc["theme"] = s.theme == Theme::Light ? "light" : s.theme == Theme::Dark ? "dark" : "system";
     doc["defaultDifficulty"] = std::string(difficultyName(s.defaultDifficulty));
     doc["highlightConflicts"] = s.highlightConflicts;
     doc["checkIncorrect"] = s.checkIncorrect;

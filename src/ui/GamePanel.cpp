@@ -107,7 +107,8 @@ void GamePanel::buildControls() {
     timeLabel_->SetFont(scaledFont(timeLabel_->GetFont(), 2.2, wxFONTWEIGHT_BOLD));
     timeLabel_->SetToolTip("Elapsed time");
     timeLabel_->SetName("Elapsed time");
-    controls->Add(timeLabel_, wxSizerFlags().Border(wxBOTTOM, spacing / 2));
+    info_ = new wxBoxSizer(wxVERTICAL);  // time, counters and status: a column beside the board, a row below
+    info_->Add(timeLabel_, wxSizerFlags().Border(wxBOTTOM | wxRIGHT, spacing / 2));
 
     auto* counters = new wxBoxSizer(wxHORIZONTAL);
     mistakesLabel_ = new wxStaticText(this, wxID_ANY, "Mistakes: 0");
@@ -116,17 +117,18 @@ void GamePanel::buildControls() {
     counters->Add(mistakesLabel_);
     counters->AddSpacer(spacing * 2);
     counters->Add(hintsLabel_);
-    controls->Add(counters, wxSizerFlags().Border(wxBOTTOM, spacing / 2));
+    info_->Add(counters, wxSizerFlags().Border(wxBOTTOM | wxRIGHT, spacing / 2).CenterVertical());
 
     statusLabel_ = new wxStaticText(this, wxID_ANY, "");
     statusLabel_->SetFont(scaledFont(statusLabel_->GetFont(), 1.0, wxFONTWEIGHT_BOLD));
-    controls->Add(statusLabel_, wxSizerFlags().Border(wxBOTTOM, spacing));
+    info_->Add(statusLabel_, wxSizerFlags().Border(wxBOTTOM, spacing).CenterVertical());
+    controls->Add(info_, wxSizerFlags().Expand());
 
     // Number pad.
-    auto* pad = new wxGridSizer(3, 3, FromDIP(6), FromDIP(6));
+    pad_ = new wxGridSizer(3, 3, FromDIP(6), FromDIP(6));
     for (int digit = 1; digit <= 9; ++digit) {
         auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d", digit));
-        button->SetMinSize(FromDIP(wxSize(46, 46)));
+        button->SetMinSize(FromDIP(wxSize(32, 40)));
         button->SetToolTip(wxString::Format("Enter %d (or add it as a note in notes mode)", digit));
         button->Bind(wxEVT_BUTTON, [this, digit](wxCommandEvent&) {
             controller_.inputDigit(digit);
@@ -134,9 +136,9 @@ void GamePanel::buildControls() {
             focusBoard();
         });
         digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
-        pad->Add(button, wxSizerFlags(1).Expand());
+        pad_->Add(button, wxSizerFlags(1).Expand());
     }
-    controls->Add(pad, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    controls->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
     // Actions.
     auto* actions = new wxWrapSizer(wxHORIZONTAL);
@@ -218,6 +220,15 @@ void GamePanel::setTimerVisible(bool visible) {
     Layout();
 }
 
+void GamePanel::setPalette(const Palette& palette, bool forceSurfaces) {
+    board_->setPalette(palette);
+    SetBackgroundColour(forceSurfaces ? palette.windowBackground : wxNullColour);
+    for (wxStaticText* label : { title_, timeLabel_, mistakesLabel_, hintsLabel_, statusLabel_, hintLabel_ }) {
+        label->SetForegroundColour(forceSurfaces ? palette.text : wxNullColour);
+    }
+    Refresh();
+}
+
 void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
     difficulty_->SetSelection(static_cast<int>(difficulty));
 }
@@ -225,6 +236,12 @@ void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
 void GamePanel::onSize(wxSizeEvent& event) {
     const bool wide = GetClientSize().x >= FromDIP(kSideBySideMinWidthDip);
     const int orientation = wide ? wxHORIZONTAL : wxVERTICAL;
+    if (wide != wide_) {  // compact controls below the board: status in a row, number pad in one row
+        wide_ = wide;
+        info_->SetOrientation(wide ? wxVERTICAL : wxHORIZONTAL);
+        pad_->SetCols(wide ? 3 : 9);
+        pad_->SetRows(wide ? 3 : 1);
+    }
     title_->Show(wide);  // below the breakpoint the header buttons need the room
     if (body_->GetOrientation() != orientation) {
         body_->SetOrientation(orientation);
@@ -299,7 +316,7 @@ void GamePanel::updateFromGame() {
         hintText = text(std::string(techniqueName(hint->technique)) + ": " + describe(*hint));
     }
     hintLabel_->SetLabel(hintText);
-    hintLabel_->Wrap(FromDIP(260));
+    hintLabel_->Wrap(FromDIP(wide_ ? 260 : 380));
     pauseButton_->SetLabel(paused ? "Resume" : "Pause");
 
     board_->Refresh();

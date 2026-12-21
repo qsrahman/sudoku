@@ -33,7 +33,7 @@ void drawCentered(wxGraphicsContext& gc, const wxString& text, double x, double 
 }  // namespace
 
 SudokuBoardPanel::SudokuBoardPanel(wxWindow* parent, GameController& controller)
-    : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS), controller_(controller) {
+    : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize), controller_(controller) {
     SetBackgroundStyle(wxBG_STYLE_PAINT);  // we paint everything, through a buffered DC
     SetName("Sudoku board");
     SetMinSize(FromDIP(wxSize(270, 270)));

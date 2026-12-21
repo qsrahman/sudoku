@@ -8,6 +8,7 @@
 #include "ui/SudokuBoardPanel.h"
 
 class wxBoxSizer;
+class wxGridSizer;
 class wxButton;
 class wxChoice;
 class wxStaticText;
@@ -33,6 +34,9 @@ public:
     void focusBoard();
     void setDisplayOptions(const DisplayOptions& options) { board_->setDisplayOptions(options); }
     void setTimerVisible(bool visible);
+    // Recolors the board and, when `forceSurfaces` is set (the user forced Light or Dark), the panel
+    // background and its labels. Otherwise surfaces keep the native system colours.
+    void setPalette(const Palette& palette, bool forceSurfaces);
     void setSelectedDifficulty(Difficulty difficulty);
     // Hint actions (buttons, menu and the H key share these). Each fires EVT_GAME_CHANGED.
     void hint();
@@ -51,6 +55,9 @@ private:
     GameController& controller_;
     SudokuBoardPanel* board_ = nullptr;
     wxBoxSizer* body_ = nullptr;
+    wxBoxSizer* info_ = nullptr;
+    wxGridSizer* pad_ = nullptr;
+    bool wide_ = true;
     wxStaticText* title_ = nullptr;
     wxChoice* difficulty_ = nullptr;
     wxStaticText* timeLabel_ = nullptr;
