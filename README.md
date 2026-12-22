@@ -55,9 +55,20 @@ cmake --build build/release
 ctest --test-dir build/release --output-on-failure
 ```
 
+Sanitizer build (AddressSanitizer and UndefinedBehaviorSanitizer):
+
+```bash
+cmake -S . -B build/sanitize -DCMAKE_BUILD_TYPE=Debug -DSUDOKU_SANITIZE=ON
+cmake --build build/sanitize
+ctest --test-dir build/sanitize --output-on-failure
+```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests Release and sanitizer
+configurations on macOS.
+
 ## Project layout
 
-- `sudoku_core` (static library): engine, game controller and persistence. It contains no wxWidgets code.
+- `sudoku_core` (static library): engine, game controller and session, and persistence. It contains no wxWidgets code.
 - `sudoku` (executable): the wxWidgets application. All GUI code lives here.
 - `sudoku_tests` (executable): Catch2 tests, linked against `sudoku_core` only and registered with CTest.
 

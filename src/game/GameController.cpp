@@ -29,7 +29,6 @@ bool isValidPuzzle(const Board& puzzle, const Board& solution) {
     return hasUniqueSolution(puzzle) && solve(puzzle) == solution;
 }
 
-constexpr CandidateMask kAllDigits = 0x1FF;
 
 }  // namespace
 
@@ -72,8 +71,8 @@ bool GameController::loadGame(GameState state) {
         const int cell = static_cast<int>(i);
         const bool clue = !state.puzzle.isEmpty(cell);
         if (state.playerValues[i] > kBoardSize || (clue && (state.playerValues[i] != 0 || state.notes[i] != 0)) ||
-            (state.playerValues[i] != 0 && state.notes[i] != 0) || (state.notes[i] & ~kAllDigits) != 0 ||
-            (state.countedMistakes[i] & ~kAllDigits) != 0) {
+            (state.playerValues[i] != 0 && state.notes[i] != 0) || (state.notes[i] & ~kAllCandidates) != 0 ||
+            (state.countedMistakes[i] & ~kAllCandidates) != 0) {
             return false;
         }
     }
@@ -131,20 +130,6 @@ bool GameController::resume() {
     game_->status = GameStatus::Active;
     startClock();
     return true;
-}
-
-bool GameController::abandon() {
-    if (!game_) {
-        return false;
-    }
-    const bool unfinished =
-        game_->status == GameStatus::Active || game_->status == GameStatus::Paused;
-    stopClock();
-    game_.reset();
-    hint_.reset();
-    undo_.clear();
-    redo_.clear();
-    return unfinished;
 }
 
 bool GameController::selectCell(int cell) {
@@ -302,14 +287,6 @@ bool GameController::canUndo() const {
 
 bool GameController::canRedo() const {
     return isActive() && !redo_.empty();
-}
-
-bool GameController::registerHint() {
-    if (!isActive()) {
-        return false;
-    }
-    ++game_->hints;
-    return true;
 }
 
 Board GameController::hintBoard() const {

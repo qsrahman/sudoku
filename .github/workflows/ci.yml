@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: release
+            options: -DCMAKE_BUILD_TYPE=Release
+          - name: sanitizers
+            options: -DCMAKE_BUILD_TYPE=Debug -DSUDOKU_SANITIZE=ON
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install wxwidgets
+      - run: cmake -S . -B build ${{ matrix.options }}
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure

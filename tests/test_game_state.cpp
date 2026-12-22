@@ -6,6 +6,7 @@
 #include "game/TimeFormat.h"
 #include "sudoku/PuzzleGenerator.h"
 #include "sudoku/SudokuSolver.h"
+#include "support.h"
 
 using namespace sudoku;
 using namespace std::chrono_literals;
@@ -27,15 +28,6 @@ Board parse(std::string_view text) {
     REQUIRE(board.has_value());
     return *board;
 }
-
-// A manually advanced monotonic clock.
-struct FakeClock {
-    std::chrono::steady_clock::time_point now{};
-    void advance(std::chrono::steady_clock::duration d) { now += d; }
-    GameController::NowFn fn() {
-        return [this] { return now; };
-    }
-};
 
 struct Fixture {
     FakeClock clock;
@@ -137,8 +129,7 @@ TEST_CASE("every operation is refused without a game", "[game]") {
     REQUIRE_FALSE(game.pause());
     REQUIRE_FALSE(game.resume());
     REQUIRE_FALSE(game.restart());
-    REQUIRE_FALSE(game.abandon());
-    REQUIRE_FALSE(game.registerHint());
+    REQUIRE(game.requestHint() == GameController::HintResult::Unavailable);
     REQUIRE(game.elapsed() == 0s);
 }
 
@@ -380,7 +371,7 @@ TEST_CASE("the mistake limit fails the game without deleting progress", "[game][
     REQUIRE_FALSE(f.game.toggleNote(7, 1));
     REQUIRE_FALSE(f.game.eraseCell(kCell));
     REQUIRE_FALSE(f.game.undo());
-    REQUIRE_FALSE(f.game.registerHint());
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Unavailable);
     REQUIRE_FALSE(f.game.pause());
 
     SECTION("retry restarts the same puzzle") {
@@ -407,8 +398,9 @@ TEST_CASE("unlimited mistakes never fail the game", "[game][mistakes]") {
 
 TEST_CASE("hints are counted and never refunded", "[game][hints]") {
     Fixture f;
-    REQUIRE(f.game.registerHint());
-    REQUIRE(f.game.registerHint());
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Applied);
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Shown);
     REQUIRE(f.state().hints == 2);
 
     f.game.enterValue(kCell, 4);
@@ -416,7 +408,7 @@ TEST_CASE("hints are counted and never refunded", "[game][hints]") {
     f.game.restart();
     REQUIRE(f.state().hints == 0);  // only an explicit restart starts the counters afresh
 
-    f.game.registerHint();
+    f.game.requestHint();
     f.game.enterValue(kCell, 4);
     f.game.undo();
     f.game.redo();
@@ -424,7 +416,7 @@ TEST_CASE("hints are counted and never refunded", "[game][hints]") {
     REQUIRE(f.state().hints == 1);
 
     f.game.pause();
-    REQUIRE_FALSE(f.game.registerHint());
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Unavailable);
     REQUIRE(f.state().hints == 1);
 }
 
@@ -433,7 +425,7 @@ TEST_CASE("undo and redo restore values and notes only", "[game][undo]") {
     f.game.toggleNote(kCell, 1);
     f.game.enterValue(3, f.wrongFor(3));
     f.game.selectCell(5);
-    f.game.registerHint();
+    f.game.requestHint();
     f.clock.advance(7s);
 
     SECTION("undo and redo walk through the edits") {
@@ -581,12 +573,6 @@ TEST_CASE("completion requires the whole board to be correct", "[game][completio
         REQUIRE(f.game.restart());
         REQUIRE(f.state().status == GameStatus::Active);
     }
-    SECTION("a completed game is not unfinished when abandoned") {
-        f.fillEverythingCorrectly();
-        REQUIRE(f.state().status == GameStatus::Completed);
-        REQUIRE_FALSE(f.game.abandon());
-        REQUIRE_FALSE(f.game.hasGame());
-    }
 }
 
 TEST_CASE("restart resets progress but keeps the puzzle", "[game]") {
@@ -594,7 +580,7 @@ TEST_CASE("restart resets progress but keeps the puzzle", "[game]") {
     const int wrong = f.wrongFor(kCell);
     f.game.enterValue(kCell, wrong);
     f.game.toggleNote(3, 2);
-    f.game.registerHint();
+    f.game.requestHint();
     f.game.selectCell(kCell);
     f.clock.advance(30s);
 
@@ -609,27 +595,6 @@ TEST_CASE("restart resets progress but keeps the puzzle", "[game]") {
     // The counted-wrong-entries memory is reset too: the same wrong entry counts again.
     f.game.enterValue(kCell, wrong);
     REQUIRE(f.state().mistakes == 1);
-}
-
-TEST_CASE("abandon reports whether the game was unfinished", "[game]") {
-    Fixture f;
-    SECTION("active") {
-        REQUIRE(f.game.abandon());
-        REQUIRE_FALSE(f.game.hasGame());
-        REQUIRE(f.game.elapsed() == 0s);
-    }
-    SECTION("paused") {
-        f.game.pause();
-        REQUIRE(f.game.abandon());
-    }
-    SECTION("failed") {
-        GameRules rules;
-        rules.mistakeLimit = 1;
-        f.game.setRules(rules);
-        f.game.enterValue(kCell, f.wrongFor(kCell));
-        REQUIRE(f.state().status == GameStatus::Failed);
-        REQUIRE_FALSE(f.game.abandon());
-    }
 }
 
 TEST_CASE("selection stays on the board", "[game][selection]") {
@@ -810,13 +775,12 @@ void startBundled(GameController& game, Difficulty difficulty, std::string_view 
     REQUIRE(game.startGame(puzzle, *solution, difficulty));
 }
 
-// Applies hints until the next one is an elimination, and leaves that one unshown.
+// Applies hints until the next one is an elimination, and leaves that one shown.
 Deduction advanceToElimination(GameController& game) {
     for (int i = 0; i < 100; ++i) {
         REQUIRE(game.requestHint() == GameController::HintResult::Shown);
         const Deduction hint = *game.activeHint();
         if (hint.placeCell < 0) {
-            game.dismissHint();
             return hint;
         }
         REQUIRE(game.requestHint() == GameController::HintResult::Applied);
@@ -848,7 +812,6 @@ TEST_CASE("undoing an applied elimination offers it again", "[game][hints]") {
     startBundled(game, Difficulty::Expert, fallbackPuzzles(Difficulty::Expert).front());
     const Deduction elimination = advanceToElimination(game);
 
-    REQUIRE(game.requestHint() == GameController::HintResult::Shown);
     REQUIRE(game.requestHint() == GameController::HintResult::Applied);
     REQUIRE(game.requestHint() == GameController::HintResult::Shown);
     REQUIRE_FALSE(*game.activeHint() == elimination);  // progress was remembered

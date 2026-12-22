@@ -9,6 +9,7 @@ add_executable(sudoku_tests
     test_difficulty.cpp
     test_generator.cpp
     test_game_state.cpp
+    test_game_session.cpp
     test_persistence.cpp)
 target_link_libraries(sudoku_tests PRIVATE sudoku_core Catch2::Catch2WithMain)
 sudoku_enable_warnings(sudoku_tests)

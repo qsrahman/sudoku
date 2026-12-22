@@ -41,15 +41,16 @@ constexpr const char* kRedoAccelerator = "\tCtrl+Y";
 MainFrame::MainFrame()
     : wxFrame(nullptr, wxID_ANY, wxString::FromUTF8(appName().data(), appName().size())),
       dataDir_(appDataDirectory()),
-      saves_(dataDir_ / "saves"),
+      session_(dataDir_ / "saves"),
       settingsStore_(dataDir_),
-      log_(dataDir_ / "saves"),
+      controller_(session_.controller()),
       worker_(this),
       clockTimer_(this, ID_CLOCK_TIMER),
       autosaveTimer_(this, ID_AUTOSAVE_TIMER) {
     SetClientSize(FromDIP(wxSize(960, 640)));
     SetMinClientSize(FromDIP(wxSize(420, 640)));
 
+    session_.setWriteFailureHandler([this] { noteWrite(false); });
     buildMenus();
 
     panel_ = new ui::GamePanel(this, controller_);
@@ -70,7 +71,7 @@ MainFrame::MainFrame()
         event.Skip();
     });
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); }, ID_CLOCK_TIMER);
-    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { saveGame(true); }, ID_AUTOSAVE_TIMER);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { session_.save(); }, ID_AUTOSAVE_TIMER);
 
     const StoredSettings stored = settingsStore_.load();
     settings_ = stored.settings;
@@ -81,15 +82,9 @@ MainFrame::MainFrame()
     autosaveTimer_.Start(kAutosaveIntervalMs);
 
     // Resume the saved game (paused, so the player is ready); otherwise start a fresh one straight away.
-    const auto saved = saves_.load();
-    if (saved && controller_.loadGame(*saved)) {
-        shownStatus_ = GameStatus::Paused;
-        lastSaved_ = controller_.game();
+    if (session_.restore()) {
         syncUi();
     } else {
-        if (saved) {
-            saves_.quarantine();  // keep the rejected save; the new game would otherwise overwrite it
-        }
         requestNewGame(settings_.defaultDifficulty, false);
     }
     panel_->focusBoard();
@@ -212,13 +207,8 @@ void MainFrame::bindMenuHandlers() {
          ID_PAUSE);
 }
 
-bool MainFrame::unfinished() const {
-    const auto& game = controller_.game();
-    return game && (game->status == GameStatus::Active || game->status == GameStatus::Paused);
-}
-
 bool MainFrame::confirmDiscardingGame(const wxString& question, const wxString& action) {
-    if (!settings_.confirmAbandon || !unfinished()) {
+    if (!settings_.confirmAbandon || !session_.unfinished()) {
         return true;
     }
     wxMessageDialog dialog(this, question, "Sudoku", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
@@ -278,23 +268,12 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
 }
 
 void MainFrame::startPuzzle(const GeneratedPuzzle& puzzle) {
-    // Replacing an unfinished game abandons it; replacing a completed or failed one records nothing more.
-    std::optional<GameRecord> abandoned;
-    if (unfinished()) {
-        abandoned = makeRecord(GameOutcome::Abandoned);
-    }
-    if (!controller_.startGame(puzzle)) {
+    if (!session_.start(puzzle)) {
         wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
                      wxOK | wxICON_WARNING, this);
         syncUi();
         return;
     }
-    if (abandoned) {
-        noteWrite(log_.append(*abandoned));
-    }
-    controller_.clearSelection();
-    shownStatus_ = GameStatus::Active;
-    saveGame(true);
     syncUi();
     panel_->focusBoard();
 }
@@ -310,36 +289,21 @@ void MainFrame::discardPendingPuzzle() {
 void MainFrame::syncUi() {
     panel_->clearHintMessage();
     panel_->updateFromGame();
-    if (!controller_.game()) {
-        return;
+    if (const auto finished = session_.sync()) {
+        // Not from inside the event that ended the game.
+        CallAfter([this, finished = *finished] { showEndDialog(finished); });
     }
-    const GameStatus status = controller_.game()->status;
-    if (status != shownStatus_) {
-        shownStatus_ = status;
-        if (status == GameStatus::Completed || status == GameStatus::Failed) {
-            // A finished game is logged once, here, even if its dialog is never closed.
-            if (status == GameStatus::Completed) {
-                previousBest_ = bestTime(log_.records(), controller_.game()->difficulty);
-            }
-            noteWrite(log_.append(makeRecord(status == GameStatus::Completed ? GameOutcome::Completed
-                                                                             : GameOutcome::Failed)));
-            saves_.clear();
-            lastSaved_.reset();
-            CallAfter([this, status] { showEndDialog(status); });  // not from inside the event that caused it
-            return;
-        }
-    }
-    saveGame(false);
 }
 
-void MainFrame::showEndDialog(GameStatus status) {
+void MainFrame::showEndDialog(const GameSession::Finished& finished) {
     const auto& game = controller_.game();
-    if (!game || game->status != status) {
+    if (!game || game->status != finished.status) {
         return;  // the game moved on while the dialog was pending
     }
     dialogOpen_ = true;
-    if (status == GameStatus::Completed) {
-        const auto choice = ui::showCompletionDialog(this, *game, controller_.elapsed(), previousBest_);
+    if (finished.status == GameStatus::Completed) {
+        const auto choice =
+            ui::showCompletionDialog(this, *game, controller_.elapsed(), finished.previousBest);
         dialogOpen_ = false;
         if (choice == ui::CompletionChoice::NewGame) {
             requestNewGame(panel_->selectedDifficulty(), false);
@@ -351,7 +315,6 @@ void MainFrame::showEndDialog(GameStatus status) {
             case ui::FailureChoice::Retry:
                 discardPendingPuzzle();
                 controller_.restart();
-                shownStatus_ = GameStatus::Active;
                 syncUi();
                 break;
             case ui::FailureChoice::NewGame: requestNewGame(panel_->selectedDifficulty(), false); break;
@@ -371,7 +334,7 @@ void MainFrame::onClose(wxCloseEvent& event) {
     clockTimer_.Stop();
     autosaveTimer_.Stop();
     discardPendingPuzzle();  // joins the generator before anything it posts to can disappear
-    saveGame(true);
+    session_.save();
     saveSettings();
     if (writeFailed_) {
         warnWriteFailure();  // now: a queued warning would be dropped with the frame
@@ -427,37 +390,9 @@ void MainFrame::applyPalette() {
 }
 
 void MainFrame::showStatistics() {
-    if (ui::showStatisticsDialog(this, log_.statistics(unfinished())) && !log_.reset()) {
+    if (ui::showStatisticsDialog(this, session_.statistics()) && !session_.resetStatistics()) {
         wxMessageBox("The statistics file could not be deleted.", "Sudoku", wxOK | wxICON_WARNING, this);
     }
-}
-
-GameRecord MainFrame::makeRecord(GameOutcome outcome) const {
-    const GameState& game = *controller_.game();
-    return { outcome, game.difficulty, std::chrono::duration_cast<std::chrono::milliseconds>(controller_.elapsed()),
-             game.mistakes, game.hints };
-}
-
-void MainFrame::saveGame(bool force) {
-    const auto& game = controller_.game();
-    if (!game || (game->status != GameStatus::Active && game->status != GameStatus::Paused)) {
-        return;
-    }
-    // Selection moves are not worth a write; everything that defines the game's progress is.
-    const bool unchanged = lastSaved_ && lastSaved_->playerValues == game->playerValues &&
-                           lastSaved_->notes == game->notes && lastSaved_->status == game->status &&
-                           lastSaved_->mistakes == game->mistakes && lastSaved_->hints == game->hints &&
-                           lastSaved_->puzzle == game->puzzle;
-    if (unchanged && !force) {
-        return;
-    }
-    GameState state = *game;
-    state.elapsed = controller_.elapsed();
-    const bool saved = saves_.save(state);
-    if (saved) {
-        lastSaved_ = state;
-    }
-    noteWrite(saved);
 }
 
 void MainFrame::noteWrite(bool succeeded) {

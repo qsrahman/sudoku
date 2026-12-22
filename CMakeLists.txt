@@ -11,6 +11,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
+option(SUDOKU_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang)" OFF)
+if(SUDOKU_SANITIZE)
+    # Before the dependencies, so everything built here is instrumented.
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 # --- Dependencies -----------------------------------------------------------
 # Versions are pinned explicitly; update deliberately and record them in README.md.
 include(FetchContent)
@@ -47,6 +54,7 @@ add_library(sudoku_core STATIC
     src/sudoku/DifficultyEvaluator.cpp
     src/sudoku/PuzzleGenerator.cpp
     src/game/GameController.cpp
+    src/game/GameSession.cpp
     src/game/TimeFormat.cpp
     src/game/Statistics.cpp
     src/persistence/FileIo.cpp

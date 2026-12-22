@@ -55,9 +55,6 @@ public:
     bool loadGame(GameState state);
     bool pause();
     bool resume();
-    // Discards the current game. Returns true if it was unfinished (Active or Paused), so the caller can
-    // record an abandoned game.
-    bool abandon();
 
     // --- Selection (allowed in any state while a game exists) ---
     bool selectCell(int cell);
@@ -86,10 +83,8 @@ public:
     bool canUndo() const;
     bool canRedo() const;
 
-    // Counts one hint used. Hints are never refunded, by undo or otherwise. Hint actions build on this.
-    bool registerHint();
-
     // --- Hints (Active games only) ---
+    // Hints used are never refunded, by undo or otherwise.
     enum class HintResult { Unavailable, Shown, Applied };
     // Two-step logical hint. The first call finds the next deduction, keeps it as activeHint() without
     // touching the board, and counts one hint (not again for the same deduction). The next call applies it:
@@ -104,7 +99,6 @@ public:
     // never produce a misleading hint.
     HintResult requestHint();
     const std::optional<Deduction>& activeHint() const { return hint_; }
-    void dismissHint() { hint_.reset(); }
     // Enters the stored solution digit in the selected cell (counts one hint, never a mistake). False for
     // clues, no selection, or a cell that is already correct.
     bool revealSelected();
@@ -112,7 +106,6 @@ public:
     bool fillCandidates();
 
     void setRules(const GameRules& rules) { rules_ = rules; }
-    const GameRules& rules() const { return rules_; }
 
     // --- Queries ---
     bool hasGame() const { return game_.has_value(); }

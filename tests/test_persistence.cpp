@@ -10,6 +10,7 @@
 #include "persistence/SaveManager.h"
 #include "persistence/SettingsManager.h"
 #include "persistence/StatisticsManager.h"
+#include "support.h"
 
 using namespace sudoku;
 using namespace std::chrono_literals;
@@ -28,30 +29,10 @@ Board parse(std::string_view text) {
     return *board;
 }
 
-// A fresh scratch directory that is removed afterwards.
-struct TempDir {
-    fs::path path;
-    TempDir() {
-        path = fs::temp_directory_path() / ("sudoku-test-" + std::to_string(std::random_device{}()));
-        fs::create_directories(path);
-    }
-    ~TempDir() {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-};
-
 void writeRaw(const fs::path& path, const std::string& text) {
     fs::create_directories(path.parent_path());
     std::ofstream(path, std::ios::binary) << text;
 }
-
-struct FakeClock {
-    std::chrono::steady_clock::time_point now{};
-    GameController::NowFn fn() {
-        return [this] { return now; };
-    }
-};
 
 // A game with some progress: values, notes, a counted mistake, a hint and a selection.
 GameState sampleState(FakeClock& clock) {
@@ -61,7 +42,7 @@ GameState sampleState(FakeClock& clock) {
     REQUIRE(game.enterValue(3, 9));  // wrong: solution is 6
     REQUIRE(game.toggleNote(7, 1));
     REQUIRE(game.toggleNote(7, 5));
-    game.registerHint();
+    game.requestHint();
     game.selectCell(7);
     clock.now += 90s;
     GameState state = *game.game();

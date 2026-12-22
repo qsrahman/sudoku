@@ -532,7 +532,7 @@ Statistics are derived, not stored: aggregates are recomputed from the records i
 
 Provide these settings:
 
-- Theme: System / Light / Dark. System follows the OS appearance, including live changes. An explicit Light or Dark choice recolors application-owned surfaces (board, panels, overlay); native controls and dialogs follow the OS.
+- Theme: System / Light / Dark. System follows the OS appearance, including live changes. An explicit Light or Dark choice applies to the whole application, native controls and dialogs included, where the toolkit supports switching appearance (macOS, GTK). Elsewhere it recolors application-owned surfaces (board, panels, overlay) and native controls follow the OS.
 - Window size and position (stored in `settings.json`, not shown in the Settings dialog).
 - Default difficulty.
 - Conflict highlighting on/off.
