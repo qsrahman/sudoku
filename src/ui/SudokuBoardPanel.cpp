@@ -44,15 +44,6 @@ SudokuBoardPanel::SudokuBoardPanel(wxWindow* parent, GameController& controller)
         Refresh();
         event.Skip();
     });
-    // Focus changes redraw the focus ring.
-    Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent& event) {
-        Refresh();
-        event.Skip();
-    });
-    Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
-        Refresh();
-        event.Skip();
-    });
 }
 
 void SudokuBoardPanel::setDisplayOptions(const DisplayOptions& options) {
@@ -308,15 +299,6 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         gc.SetBrush(wxNullGraphicsBrush);
         gc.DrawRectangle(cellX(colOf(*selected)) + inset, cellY(rowOf(*selected)) + inset,
                          g.cell - 2 * inset, g.cell - 2 * inset);
-    }
-
-    // Keyboard focus ring around the whole board.
-    if (HasFocus()) {
-        const double gap = FromDIP(3);
-        gc.SetPen(pen(palette_.focusRing, BoardMetrics::focusRing));
-        gc.SetBrush(wxNullGraphicsBrush);
-        gc.DrawRoundedRectangle(g.left - gap, g.top - gap, g.side() + 2 * gap, g.side() + 2 * gap,
-                                FromDIP(4));
     }
 }
 

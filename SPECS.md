@@ -349,7 +349,7 @@ Switching themes must update the active window without restarting the applicatio
 ### 8.6 Accessibility and usability
 
 - All gameplay actions must be available through the keyboard or a clearly accessible control.
-- Show keyboard focus clearly.
+- Show keyboard focus clearly. The board draws no ring of its own: its selected cell is the keyboard cursor.
 - Use sufficient text and selection contrast.
 - Do not rely on color alone to communicate conflicts or status.
 - Give controls meaningful labels and tooltips where useful.

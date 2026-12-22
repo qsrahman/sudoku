@@ -20,7 +20,6 @@ struct Palette {
     wxColour warning;      // conflicts and incorrect entries
     wxColour warningFill;
     wxColour overlayText;
-    wxColour focusRing;
     wxColour hintFill;
     wxColour hintBorder;
     wxColour windowBackground;
@@ -46,7 +45,6 @@ inline Palette lightPalette() {
     p.warning = wxColour(168, 50, 0);
     p.warningFill = wxColour(253, 229, 218);
     p.overlayText = wxColour(74, 81, 99);
-    p.focusRing = wxColour(36, 86, 201);
     p.hintFill = wxColour(255, 233, 168);
     p.hintBorder = wxColour(143, 95, 0);
     p.windowBackground = wxColour(246, 247, 249);
@@ -72,7 +70,6 @@ inline Palette darkPalette() {
     p.warning = wxColour(255, 157, 122);
     p.warningFill = wxColour(74, 42, 34);
     p.overlayText = wxColour(195, 203, 221);
-    p.focusRing = wxColour(141, 180, 255);
     p.hintFill = wxColour(86, 68, 22);
     p.hintBorder = wxColour(240, 190, 80);
     p.windowBackground = wxColour(22, 24, 30);
@@ -88,9 +85,8 @@ struct BoardMetrics {
     static constexpr double thickLine = 2.0;
     static constexpr double selectionBorder = 2.5;
     static constexpr double conflictBorder = 1.5;
-    static constexpr double focusRing = 2.0;
     static constexpr int cornerRadius = 10;
-    static constexpr int margin = 6;            // space around the board for the focus ring
+    static constexpr int margin = 6;            // space around the board
     static constexpr double valueFontRatio = 0.58;  // of the cell side
     static constexpr double noteFontRatio = 0.23;
     static constexpr double markFontRatio = 0.26;

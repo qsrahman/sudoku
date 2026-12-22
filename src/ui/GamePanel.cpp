@@ -57,10 +57,11 @@ wxFont scaledFont(const wxFont& base, double factor, wxFontWeight weight) {
     return font;
 }
 
-wxBitmapBundle icon(const char* body, const wxColour& colour, const wxWindow& window) {
+wxBitmapBundle icon(const char* body, const wxColour& colour, const wxWindow& window, bool filled = false) {
+    const std::string hex = colour.GetAsString(wxC2S_HTML_SYNTAX).ToStdString();
     const std::string svg =
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" +
-        colour.GetAsString(wxC2S_HTML_SYNTAX).ToStdString() +
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='" + (filled ? hex : "none") +
+        "' stroke='" + hex +
         "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + body + "</svg>";
     return wxBitmapBundle::FromSVG(svg.c_str(), window.FromDIP(wxSize(kIconDip, kIconDip)));
 }
@@ -226,11 +227,16 @@ void GamePanel::applyButtonColours() {
     setIcon(settingsButton_, kSettingsIcon);
     setIcon(undoButton_, kUndoIcon);
     setIcon(eraseButton_, kEraseIcon);
-    setIcon(notesButton_, kNotesIcon);
+    updateNotesIcon();
     setIcon(hintButton_, kHintIcon);
     const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
     setIcon(pauseButton_, paused ? kPlayIcon : kPauseIcon);
     updateDigitLabels();
+}
+
+// A filled pencil while notes mode is on: the toggle's own look is only grey when the window is inactive.
+void GamePanel::updateNotesIcon() {
+    notesButton_->SetBitmap(icon(kNotesIcon, palette_.controlText, *this, notesButton_->GetValue()), wxTOP);
 }
 
 void GamePanel::updateDigitLabels() {
@@ -360,8 +366,6 @@ void GamePanel::updateFromGame() {
     wxString status;
     if (generating_) {
         status = wxString::FromUTF8("Generating a new puzzle\xE2\x80\xA6");
-    } else if (paused) {
-        status = "Paused";
     } else if (game && game->status == GameStatus::Completed) {
         status = "Completed";
     } else if (game && game->status == GameStatus::Failed) {
@@ -375,7 +379,9 @@ void GamePanel::updateFromGame() {
     }
     updateDigitLabels();
     notesButton_->Enable(active);
-    notesButton_->SetValue(active && controller_.notesMode());
+    const bool notes = active && controller_.notesMode();
+    notesButton_->SetValue(notes);
+    updateNotesIcon();
     eraseButton_->Enable(active);
     undoButton_->Enable(controller_.canUndo());
     redoButton_->Enable(controller_.canRedo());

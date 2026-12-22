@@ -51,6 +51,7 @@ private:
     // Redraws the icons and digit labels in the current palette's colours.
     void applyButtonColours();
     void updateDigitLabels();
+    void updateNotesIcon();
     void sendMenuCommand(int id);
     void notifyChanged();
     void onSize(wxSizeEvent& event);
