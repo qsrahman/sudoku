@@ -31,9 +31,11 @@ constexpr int kIconDip = 20;
 
 // SVG icon bodies: 24x24, stroked.
 constexpr const char* kStatsIcon = "<path d='M5 20v-8 M12 20V4 M19 20v-12'/>";
-constexpr const char* kSettingsIcon =
-    "<circle cx='12' cy='12' r='3'/><path d='M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 "
-    "M7 17l-2 2'/>";
+constexpr const char* kSettingsIcon =  // a gear
+    "<path d='M19.3 10.3 L21.9 10.6 L21.9 13.4 L19.3 13.7 L18.4 16.0 L20.0 18.0 L18.0 20.0 L16.0 18.4 L13.7 19"
+    ".3 L13.4 21.9 L10.6 21.9 L10.3 19.3 L8.0 18.4 L6.0 20.0 L4.0 18.0 L5.6 16.0 L4.7 13.7 L2.1 13.4 "
+    "L2.1 10.6 L4.7 10.3 L5.6 8.0 L4.0 6.0 L6.0 4.0 L8.0 5.6 L10.3 4.7 L10.6 2.1 L13.4 2.1 L13.7 4.7 "
+    "L16.0 5.6 L18.0 4.0 L20.0 6.0 L18.4 8.0z'/><circle cx='12' cy='12' r='3'/>";
 constexpr const char* kPauseIcon = "<path d='M8 5v14 M16 5v14'/>";
 constexpr const char* kPlayIcon = "<path d='M7 4l12 8-12 8z'/>";
 constexpr const char* kUndoIcon = "<path d='M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3'/>";
@@ -158,7 +160,8 @@ void GamePanel::buildControls() {
         digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
         pad_->Add(button, wxSizerFlags().Expand());
     }
-    controls_->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    // Extra room below, to set the digit keys apart from the actions.
+    controls_->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, 2 * spacing));
 
     // Actions.
     auto* tools = new wxBoxSizer(wxVERTICAL);
@@ -321,6 +324,8 @@ void GamePanel::arrangeControls(bool wide) {
     pad_->SetRows(wide ? 3 : 1);
 
     updateDigitLabels();
+    // Below the board there is less height to spare.
+    controls_->GetItem(pad_)->SetBorder(FromDIP(wide ? 2 * kSpacingDip : kSpacingDip));
 
     // "New game" moves up beside the difficulty, leaving the height to the board.
     controls_->Detach(newGameButton_) || top_->Detach(newGameButton_);
