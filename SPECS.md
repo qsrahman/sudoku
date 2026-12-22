@@ -88,6 +88,8 @@ Use CMake `FetchContent` or installed CMake packages for Catch2 and nlohmann/jso
 - Windows
 - Linux
 
+The macOS release package targets macOS 12 or newer on Apple silicon.
+
 For the initial release, only macOS is built and smoke-tested. Windows and Linux are design targets: the code and CMake setup stay portable, but they are documented as untested until built and verified there (see §18).
 
 Use portable wxWidgets and C++ APIs by default. Any platform-specific code must be isolated and documented.

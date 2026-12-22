@@ -80,6 +80,33 @@ add_executable(sudoku WIN32 MACOSX_BUNDLE
 target_link_libraries(sudoku PRIVATE sudoku_core wxWidgets::wxWidgets)
 sudoku_enable_warnings(sudoku)
 
+# --- macOS bundle and disk image (release script: scripts/package-macos.sh) -------
+if(APPLE)
+    target_sources(sudoku PRIVATE resources/sudoku.icns)
+    set_source_files_properties(resources/sudoku.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(sudoku PROPERTIES
+        OUTPUT_NAME Sudoku
+        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "Sudoku"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.qsrahman.sudoku"
+        MACOSX_BUNDLE_ICON_FILE "sudoku.icns"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+
+    # Everything is in the "app" component, which keeps the fetched dependencies' own install rules out.
+    install(TARGETS sudoku BUNDLE DESTINATION . COMPONENT app)
+    install(FILES LICENSE resources/THIRD-PARTY-NOTICES.txt DESTINATION . COMPONENT app)
+    # An ad-hoc signature over the whole bundle. Without an Apple Developer ID it cannot be notarized.
+    install(CODE "execute_process(COMMAND codesign --force --sign - \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/Sudoku.app\"
+                                  COMMAND_ERROR_IS_FATAL ANY)" COMPONENT app)
+
+    set(CPACK_GENERATOR DragNDrop)
+    set(CPACK_PACKAGE_FILE_NAME "Sudoku-${PROJECT_VERSION}-macos-arm64")
+    set(CPACK_STRIP_FILES TRUE)
+    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};Sudoku;app;/")
+    include(CPack)
+endif()
+
 # --- Tests ---------------------------------------------------------------------
 enable_testing()
 add_subdirectory(tests)

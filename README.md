@@ -3,7 +3,7 @@
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
 
-**Status:** Phases 1-9 done. The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
+**Status:** Phases 1-9 done; Phase 10 done except formatting and static analysis (see PLAN.md). The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
 completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings, light/dark themes and a Statistics
 dialog.
 
@@ -44,7 +44,7 @@ cmake -S . -B build/debug -DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config
 cmake -S . -B build/debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/debug
 ctest --test-dir build/debug --output-on-failure
-open build/debug/sudoku.app
+open build/debug/Sudoku.app
 ```
 
 Release build:
@@ -65,6 +65,25 @@ ctest --test-dir build/sanitize --output-on-failure
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests Release and sanitizer
 configurations on macOS.
+
+## Release package (macOS)
+
+```bash
+./scripts/package-macos.sh
+```
+
+This produces `build/package/Sudoku-0.1.0-macos-arm64.dmg`, a self-contained app for **macOS 12 or newer on Apple
+silicon**. Homebrew's wxWidgets cannot be bundled for this, because it only runs on the macOS version it was built
+on. The script therefore downloads the wxWidgets 3.4.0 source release (34 MB, checksum-verified), builds it as
+static libraries under `build/deps` the first time, then builds, tests and packages the game. Third-party licences
+are in [resources/THIRD-PARTY-NOTICES.txt](resources/THIRD-PARTY-NOTICES.txt) and on the disk image.
+
+To install, open the disk image and drag Sudoku to Applications. The app is signed ad hoc and **not notarized** (that
+needs a paid Apple Developer ID), so on another Mac Gatekeeper blocks the first launch: open it once, then choose
+**System Settings > Privacy & Security > Open Anyway**.
+
+Intel Macs are not supported by the package. Versions of macOS older than the one it is built on have not been
+tested.
 
 ## Project layout
 
