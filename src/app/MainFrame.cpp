@@ -370,22 +370,19 @@ void MainFrame::applySettings() {
 void MainFrame::applyTheme() {
     // Only call this for a settings change: SetAppearance() itself raises wxEVT_SYS_COLOUR_CHANGED, so calling
     // it from that event's handler recurses until the stack overflows.
-    // Where the toolkit supports it (macOS, GTK), the whole application, native controls and dialogs
-    // included, switches appearance, so a forced Light or Dark theme is consistent. Where it does not, only
-    // the board and our own panel/labels are recolored and native controls keep the system look.
+    // Where the toolkit supports it (macOS, GTK), the native menus and dialogs switch appearance too.
     using Appearance = wxApp::Appearance;
     const Appearance requested = settings_.theme == Theme::Light  ? Appearance::Light
                                  : settings_.theme == Theme::Dark ? Appearance::Dark
                                                                   : Appearance::System;
-    nativeThemed_ = wxTheApp->SetAppearance(requested) == wxApp::AppearanceResult::Ok;
+    wxTheApp->SetAppearance(requested);  // where unsupported, only our own surfaces change
     applyPalette();
 }
 
 void MainFrame::applyPalette() {
     const bool dark = settings_.theme == Theme::Dark ||
                       (settings_.theme == Theme::System && wxSystemSettings::GetAppearance().IsDark());
-    panel_->setPalette(dark ? ui::darkPalette() : ui::lightPalette(),
-                       settings_.theme != Theme::System && !nativeThemed_);
+    panel_->setPalette(dark ? ui::darkPalette() : ui::lightPalette());
     Refresh();
 }
 

@@ -112,6 +112,9 @@ public:
     const std::optional<GameState>& game() const { return game_; }
     std::chrono::steady_clock::duration elapsed() const;
 
+    // How many more of `digit` the board has room for: 9 minus those on it, right or wrong (so the number
+    // never reveals which entries are correct), and never below 0.
+    int remaining(int digit) const;
     bool isClue(int cell) const;
     // The displayed value: the clue, else the player's value, else 0.
     int valueAt(int cell) const;

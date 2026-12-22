@@ -258,7 +258,7 @@ Use a modern, minimalist desktop-game aesthetic. The board is the primary visual
 
 Suggested visual language:
 
-- Light theme: warm off-white application background, white or near-white board, dark text, subtle gray grid.
+- Light theme: cool off-white application background, white board with rounded corners, dark text, subtle gray grid.
 - Dark theme: charcoal application background, dark slate board, light text, subtle gray grid.
 - Use one restrained accent color for selection and primary actions.
 - Use a distinct, accessible warning color for conflicts and incorrect entries.
@@ -272,11 +272,12 @@ Centralize colors, spacing, font sizes, and board metrics. Avoid scattering lite
 
 Use a `wxFrame` as the application window and wxSizer-based layout management.
 
-The main game screen contains three logical areas:
+The main game screen contains two logical areas; the window title carries the application's identity.
 
-1. **Header:** Application identity, new-game action, difficulty, settings, and statistics access.
-2. **Board area:** The 9×9 Sudoku board, centered and given the greatest visual priority.
-3. **Control area:** Timer, mistake/hint counters, number pad, notes, erase, undo, redo, hint, and pause actions.
+1. **Board area:** The 9×9 Sudoku board, given the greatest visual priority.
+2. **Control column:** From the top: difficulty, statistics and settings; timer, mistake/hint counters and pause; the number pad, each digit showing how many places are left (counted from everything on the board, so it never reveals which entries are correct); undo, erase, notes and hint; redo, fill notes and reveal; new game; and the shown hint.
+
+When the controls move below the board, new game joins the difficulty row and the number pad and actions each become one row.
 
 Prefer a side-by-side board/control layout when there is sufficient horizontal space. At narrower window sizes, allow the controls to move below the board or otherwise reflow without clipping. Keep the board square.
 
@@ -341,7 +342,7 @@ Use native wxWidgets controls where practical. Custom-draw only the board and an
 
 Provide System, Light and Dark theme options (see §15); System follows the OS appearance.
 
-The board and application-owned panels must use a centralized theme palette. Use native controls where practical; native-control appearance may vary by operating system. Do not promise identical pixel-level theming of native dialogs across macOS, Windows, and Linux.
+The board and application-owned panels must use a centralized theme palette. The main screen's buttons are drawn by the application, since native buttons cannot be recoloured; they must be operable from the keyboard with visible focus, but are not exposed to screen readers on macOS (known limitation). Use native controls elsewhere where practical; native-control appearance may vary by operating system. Do not promise identical pixel-level theming of native dialogs across macOS, Windows, and Linux.
 
 Switching themes must update the active window without restarting the application, unless a platform limitation makes that impractical; if so, document the limitation.
 

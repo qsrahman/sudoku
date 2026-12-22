@@ -836,3 +836,16 @@ TEST_CASE("an elimination hint over a wrong entry leaves a loadable game", "[gam
     GameController restored;
     REQUIRE(restored.loadGame(*game.game()));
 }
+
+TEST_CASE("remaining digits count everything on the board, right or wrong", "[game]") {
+    Fixture f;
+    REQUIRE(f.game.remaining(5) == 6);  // three 5s are clues
+    f.game.enterValue(kCell, 5);        // wrong, but it still takes up a place
+    REQUIRE(f.game.remaining(5) == 5);
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        if (!f.game.isClue(cell) && f.game.valueAt(cell) != 5) {
+            f.game.enterValue(cell, 5);
+        }
+    }
+    REQUIRE(f.game.remaining(5) == 0);
+}

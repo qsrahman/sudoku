@@ -395,6 +395,14 @@ std::chrono::steady_clock::duration GameController::elapsed() const {
     return running_ ? game_->elapsed + (now_() - runningSince_) : game_->elapsed;
 }
 
+int GameController::remaining(int digit) const {
+    int placed = 0;
+    for (int cell = 0; cell < kCellCount; ++cell) {
+        placed += valueAt(cell) == digit ? 1 : 0;
+    }
+    return std::max(0, 9 - placed);
+}
+
 bool GameController::isClue(int cell) const {
     return game_ && !game_->puzzle.isEmpty(cell);
 }

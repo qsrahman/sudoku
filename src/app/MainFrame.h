@@ -72,6 +72,5 @@ private:
     bool writeWarned_ = false;
     int currentRequest_ = 0;           // only the result of this request is accepted; older ones are stale
     bool generating_ = false;
-    bool nativeThemed_ = false;  // whether the toolkit switched native controls to the chosen theme
     sudoku::Settings settings_;
 };

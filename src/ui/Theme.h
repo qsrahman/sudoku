@@ -23,62 +23,91 @@ struct Palette {
     wxColour focusRing;
     wxColour hintFill;
     wxColour hintBorder;
-    wxColour windowBackground;  // only applied when the user forces Light or Dark
+    wxColour windowBackground;
     wxColour text;
+    // The panel's own buttons.
+    wxColour controlFill;
+    wxColour controlBorder;
+    wxColour controlText;
+    wxColour mutedFill;  // secondary buttons
+    wxColour mutedText;  // captions and disabled buttons
+    wxColour accent;     // digits, switched-on toggles, focus
+    wxColour accentText;
+    wxColour primaryFill;  // the one main action
+    wxColour primaryText;
 };
 
 inline Palette lightPalette() {
     Palette p;
-    p.boardBackground = wxColour(253, 252, 250);
-    p.gridThin = wxColour(211, 208, 202);
-    p.gridThick = wxColour(58, 56, 52);
-    p.clueText = wxColour(31, 30, 28);
-    p.playerText = wxColour(37, 99, 186);
-    p.notesText = wxColour(116, 113, 106);
-    p.selectedFill = wxColour(187, 211, 247);
-    p.selectionBorder = wxColour(37, 99, 186);
-    p.matchFill = wxColour(214, 228, 250);
-    p.peerFill = wxColour(237, 241, 247);
-    p.warning = wxColour(192, 57, 43);
-    p.warningFill = wxColour(251, 227, 224);
-    p.overlayText = wxColour(80, 78, 74);
-    p.focusRing = wxColour(37, 99, 186);
+    p.boardBackground = wxColour(255, 255, 255);
+    p.gridThin = wxColour(223, 227, 234);
+    p.gridThick = wxColour(74, 81, 99);
+    p.clueText = wxColour(23, 26, 33);
+    p.playerText = wxColour(36, 86, 201);
+    p.notesText = wxColour(91, 99, 117);
+    p.selectedFill = wxColour(185, 204, 246);
+    p.selectionBorder = wxColour(36, 86, 201);
+    p.matchFill = wxColour(207, 220, 247);
+    p.peerFill = wxColour(238, 243, 251);
+    p.warning = wxColour(168, 50, 0);
+    p.warningFill = wxColour(253, 229, 218);
+    p.overlayText = wxColour(74, 81, 99);
+    p.focusRing = wxColour(36, 86, 201);
     p.hintFill = wxColour(255, 233, 168);
-    p.hintBorder = wxColour(176, 118, 0);
-    p.windowBackground = wxColour(246, 245, 242);
-    p.text = wxColour(31, 30, 28);
+    p.hintBorder = wxColour(143, 95, 0);
+    p.windowBackground = wxColour(246, 247, 249);
+    p.text = wxColour(23, 26, 33);
+    p.controlFill = wxColour(255, 255, 255);
+    p.controlBorder = wxColour(223, 227, 234);
+    p.controlText = wxColour(48, 54, 69);
+    p.mutedFill = wxColour(236, 239, 244);
+    p.mutedText = wxColour(91, 99, 117);
+    p.accent = wxColour(36, 86, 201);
+    p.accentText = wxColour(255, 255, 255);
+    p.primaryFill = wxColour(23, 26, 33);
+    p.primaryText = wxColour(255, 255, 255);
     return p;
 }
 
 inline Palette darkPalette() {
     Palette p;
-    p.boardBackground = wxColour(30, 31, 34);
-    p.gridThin = wxColour(72, 74, 80);
-    p.gridThick = wxColour(200, 200, 205);
-    p.clueText = wxColour(236, 236, 238);
-    p.playerText = wxColour(125, 175, 255);
-    p.notesText = wxColour(152, 154, 162);
-    p.selectedFill = wxColour(48, 80, 132);
-    p.selectionBorder = wxColour(125, 175, 255);
-    p.matchFill = wxColour(40, 58, 92);
-    p.peerFill = wxColour(41, 43, 50);
-    p.warning = wxColour(255, 125, 115);
-    p.warningFill = wxColour(78, 38, 38);
-    p.overlayText = wxColour(190, 190, 196);
-    p.focusRing = wxColour(125, 175, 255);
+    p.boardBackground = wxColour(30, 33, 42);
+    p.gridThin = wxColour(52, 57, 72);
+    p.gridThick = wxColour(139, 147, 168);
+    p.clueText = wxColour(238, 240, 246);
+    p.playerText = wxColour(141, 180, 255);
+    p.notesText = wxColour(154, 163, 184);
+    p.selectedFill = wxColour(53, 80, 143);
+    p.selectionBorder = wxColour(141, 180, 255);
+    p.matchFill = wxColour(44, 63, 110);
+    p.peerFill = wxColour(38, 44, 59);
+    p.warning = wxColour(255, 157, 122);
+    p.warningFill = wxColour(74, 42, 34);
+    p.overlayText = wxColour(195, 203, 221);
+    p.focusRing = wxColour(141, 180, 255);
     p.hintFill = wxColour(86, 68, 22);
     p.hintBorder = wxColour(240, 190, 80);
-    p.windowBackground = wxColour(36, 37, 41);
-    p.text = wxColour(232, 232, 235);
+    p.windowBackground = wxColour(22, 24, 30);
+    p.text = wxColour(238, 240, 246);
+    p.controlFill = wxColour(35, 39, 52);
+    p.controlBorder = wxColour(52, 57, 72);
+    p.controlText = wxColour(223, 227, 238);
+    p.mutedFill = wxColour(42, 47, 61);
+    p.mutedText = wxColour(154, 163, 184);
+    p.accent = wxColour(141, 180, 255);
+    p.accentText = wxColour(16, 20, 32);
+    p.primaryFill = wxColour(238, 240, 246);
+    p.primaryText = wxColour(22, 24, 30);
     return p;
 }
 
 struct BoardMetrics {
     static constexpr double thinLine = 1.0;
-    static constexpr double thickLine = 2.5;
+    static constexpr double thickLine = 2.0;
     static constexpr double selectionBorder = 2.5;
     static constexpr double conflictBorder = 1.5;
     static constexpr double focusRing = 2.0;
+    static constexpr int cornerRadius = 10;
     static constexpr int margin = 6;            // space around the board for the focus ring
     static constexpr double valueFontRatio = 0.58;  // of the cell side
     static constexpr double noteFontRatio = 0.23;

@@ -135,6 +135,20 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
     const auto cellX = [&](int col) { return g.left + col * g.cell; };
     const auto cellY = [&](int row) { return g.top + row * g.cell; };
 
+    // Rounds the board: paints over what sticks out past the corners, then draws the outline.
+    const auto frame = [&] {
+        const double radius = FromDIP(BoardMetrics::cornerRadius);
+        wxGraphicsPath corners = gc.CreatePath();
+        corners.AddRectangle(g.left - 1, g.top - 1, g.side() + 2, g.side() + 2);
+        corners.AddRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
+        gc.SetBrush(gc.CreateBrush(wxBrush(GetParent()->GetBackgroundColour())));
+        gc.SetPen(wxNullGraphicsPen);
+        gc.FillPath(corners, wxODDEVEN_RULE);
+        gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
+        gc.SetBrush(wxNullGraphicsBrush);
+        gc.DrawRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
+    };
+
     // Board surface.
     gc.SetPen(wxNullGraphicsPen);
     gc.SetBrush(gc.CreateBrush(wxBrush(palette_.boardBackground)));
@@ -147,7 +161,7 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         // No grid contents: the board is hidden while paused and empty while a puzzle is being generated.
         if (!game) {
             gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
-            for (int i = 0; i <= 9; ++i) {
+            for (int i = 1; i < 9; ++i) {
                 gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
                 gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
             }
@@ -160,9 +174,7 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
             drawCentered(gc, "Click the board or press Resume to continue", g.left, g.top + g.cell * 1.2,
                          g.side(), g.side());
         }
-        gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
-        gc.SetBrush(wxNullGraphicsBrush);
-        gc.DrawRectangle(g.left, g.top, g.side(), g.side());
+        frame();
         return;
     }
 
@@ -220,12 +232,12 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
 
     // Grid: thin lines everywhere, then heavier lines on the 3x3 box boundaries.
     gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
-    for (int i = 0; i <= 9; ++i) {
+    for (int i = 1; i < 9; ++i) {
         gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
         gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
     }
     gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
-    for (int i = 0; i <= 9; i += 3) {
+    for (int i = 3; i < 9; i += 3) {
         gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
         gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
     }
@@ -286,6 +298,8 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
                          g.cell * 0.3, g.cell * 0.3);
         }
     }
+
+    frame();
 
     // The selected cell stays obvious on top of every highlight.
     if (selected) {
