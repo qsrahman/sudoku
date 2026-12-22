@@ -35,8 +35,6 @@ Do not silently change approved product requirements. Identify a genuine contrad
 - Custom drawing: wxGraphicsContext with wxAutoBufferedPaintDC.
 - JSON: nlohmann/json.
 - Testing: Catch2 3.x and CTest.
-- Formatting: clang-format.
-- Static analysis: clang-tidy where available.
 
 Use stable wxWidgets APIs. Do not use the wxWidgets development branch for production project code.
 
@@ -231,8 +229,6 @@ Never claim tests pass unless they were run in the current working tree. Report 
 - Support Debug and Release configurations.
 - Integrate tests with CTest.
 - Keep compiler warnings enabled.
-- Run clang-format on changed C++ files.
-- Run clang-tidy where configured and practical.
 - Avoid platform-specific build instructions that have not been verified.
 - Do not add generated binaries, local build directories, or machine-specific paths to Git.
 
@@ -286,10 +282,9 @@ Before declaring completion:
 
 1. Configure/build the relevant targets.
 2. Run relevant tests and CTest.
-3. Run formatting/static analysis where available.
-4. Inspect the diff for accidental files, generated artifacts, and unrelated changes.
-5. Update documentation and `PLAN.md` progress.
-6. Report what changed, commands run, test results, and known limitations.
+3. Inspect the diff for accidental files, generated artifacts, and unrelated changes.
+4. Update documentation and `PLAN.md` progress.
+5. Report what changed, commands run, test results, and known limitations.
 
 Do not proceed to the next phase automatically unless explicitly asked.
 

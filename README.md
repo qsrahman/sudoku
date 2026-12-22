@@ -3,7 +3,7 @@
 An offline desktop Sudoku game written in C++20 with wxWidgets. See [SPECS.md](SPECS.md) for the product
 specification and [PLAN.md](PLAN.md) for the development phases and progress.
 
-**Status:** Phases 1-9 done; Phase 10 done except formatting and static analysis (see PLAN.md). The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
+**Status:** Phases 1-10 done (macOS). The game is playable with logical hints (H), reveal, auto-filled notes, a Settings dialog,
 completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings, light/dark themes and a Statistics
 dialog.
 

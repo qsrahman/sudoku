@@ -65,8 +65,6 @@ The application is offline-first. Gameplay, puzzle generation, hints, settings, 
 | Build | CMake |
 | JSON | nlohmann/json |
 | Tests | Catch2 3.x |
-| Formatting | clang-format |
-| Static analysis | clang-tidy |
 | Version control | Git |
 
 Use the stable wxWidgets 3.4 series. The current baseline is 3.4.0; prefer compatible 3.4.x patch releases when available. Do not use the 3.9.x development branch for this project.

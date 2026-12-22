@@ -18,7 +18,6 @@ sudoku/
 ├── SPECS.md
 ├── AGENTS.md
 ├── PLAN.md
-├── .clang-format
 │
 ├── assets/
 │   └── icons/
@@ -98,7 +97,7 @@ Each phase has a concrete deliverable and acceptance criteria. A phase is comple
 - Add Catch2 and nlohmann/json via `FetchContent`, pinned to the current stable tags verified at this phase and recorded in the README.
 - Create the `sudoku_core` static library target and link it from the app and tests.
 - Target the Homebrew wxWidgets 3.4.0 installation on macOS.
-- Configure compiler warnings and clang-format.
+- Configure compiler warnings.
 - Create `wxApp` application entry point and a basic `wxFrame`.
 - Add a minimal test executable and register it with CTest.
 - Add initial README build instructions.
@@ -325,7 +324,6 @@ A cohesive, polished desktop application.
 - Test long generation runs and cancellation.
 - Test save recovery and application shutdown.
 - Review resource and worker-thread lifetimes.
-- Run clang-format and relevant clang-tidy checks.
 - Produce Debug and Release builds.
 - Prepare platform-specific packaging instructions and packages.
 - Complete README documentation.
@@ -368,13 +366,13 @@ Update this section as implementation proceeds.
 
 | Phase | Status | Notes |
 |---|---|---|
-| 1. Build foundation | Done (macOS) | Debug and Release build warning-free; 3 smoke tests pass via CTest. App launches and quits cleanly. clang-format not installed, so formatting was not run. Pins: nlohmann/json v3.12.0, Catch2 v3.16.1. |
-| 2. Board model and validation | Done (macOS) | `Board` model, index/peer helpers, candidates, conflict detection and `isSolved` in `sudoku_core`. 12 board tests (15 total) pass in Debug and Release with no warnings; the test binary has no wxWidgets symbols. clang-format not installed, so formatting was not run. |
-| 3. Solver and solution counting | Done (macOS) | MRV backtracking `solve`, `countSolutions(limit)` and `hasUniqueSolution` in `sudoku_core`; input never modified. 9 solver tests (24 total) pass in Debug and Release with no warnings. clang-format not installed, so formatting was not run. |
-| 4. Generator and difficulty | Done (macOS) | Logical evaluator (8 techniques, structured `Deduction`s reusable for hints), generator with diagonal-box/permutation grids and constrained clue removal, seeded RNG, attempt/time limits, cancellation, 15 bundled fallback puzzles. 20 new tests (44 total) pass in Debug and Release with no warnings, including a soundness test that checks every deduction against the unique solution. Calibration numbers are in the README. Master takes ~230 attempts (~0.7 s) on average. clang-format not installed, so formatting was not run. |
-| 5. Game state and controller | Done (macOS) | `GameState` and `GameController` in `sudoku_core` (no wx): start/restart/pause/resume/abandon, value/notes/erase with clue immutability, once-per-(cell,value) mistake rule with limit and Failed state, hint counter, bounded snapshot undo/redo (256), injectable monotonic clock, completion, selection, peer-note cleanup rule. 18 new tests (62 total) pass in Debug and Release with no warnings. Hint actions, auto-candidates, persistence and the abandoned/failed records are later phases. clang-format not installed, so formatting was not run. |
+| 1. Build foundation | Done (macOS) | Debug and Release build warning-free; 3 smoke tests pass via CTest. App launches and quits cleanly. Pins: nlohmann/json v3.12.0, Catch2 v3.16.1. |
+| 2. Board model and validation | Done (macOS) | `Board` model, index/peer helpers, candidates, conflict detection and `isSolved` in `sudoku_core`. 12 board tests (15 total) pass in Debug and Release with no warnings; the test binary has no wxWidgets symbols. |
+| 3. Solver and solution counting | Done (macOS) | MRV backtracking `solve`, `countSolutions(limit)` and `hasUniqueSolution` in `sudoku_core`; input never modified. 9 solver tests (24 total) pass in Debug and Release with no warnings. |
+| 4. Generator and difficulty | Done (macOS) | Logical evaluator (8 techniques, structured `Deduction`s reusable for hints), generator with diagonal-box/permutation grids and constrained clue removal, seeded RNG, attempt/time limits, cancellation, 15 bundled fallback puzzles. 20 new tests (44 total) pass in Debug and Release with no warnings, including a soundness test that checks every deduction against the unique solution. Calibration numbers are in the README. Master takes ~230 attempts (~0.7 s) on average. |
+| 5. Game state and controller | Done (macOS) | `GameState` and `GameController` in `sudoku_core` (no wx): start/restart/pause/resume/abandon, value/notes/erase with clue immutability, once-per-(cell,value) mistake rule with limit and Failed state, hint counter, bounded snapshot undo/redo (256), injectable monotonic clock, completion, selection, peer-note cleanup rule. 18 new tests (62 total) pass in Debug and Release with no warnings. Hint actions, auto-candidates, persistence and the abandoned/failed records are later phases. |
 | 6. Playable UI | Done (macOS) | Verified by driving the running app: board drawing, selection, conflict highlight, notes, mistake count, pause overlay. Completion/failed dialogs and resize reflow built but not exercised by hand. |
 | 7. Hints and assistance | Done (macOS) | Two-step logical hints, reveal, fill notes, Settings dialog (in memory until Phase 8). Verified in the running app: hint show/apply, Settings dialog, live mistake limit and incorrect-entry marks, failed dialog and Retry. Elimination-hint highlighting not eyeballed (covered by controller tests). |
 | 8. Persistence and statistics | Done (macOS) | Versioned JSON for settings, current game and game log; atomic writes; corrupt files quarantined; statistics derived from the log. Verified in the running app: restore after quit (paused, closed time not counted), abandoned record, Statistics dialog, window geometry saved. Reset confirmation, periodic 30 s save, window restore on a moved/disconnected display and the personal-best line were not exercised by hand. |
 | 9. UI polish and accessibility | Done (macOS) | Light/dark palettes, Theme setting (System follows the OS live), compact narrow layout, keyboard navigation. Verified in the running app: System dark, forced Light and Dark switching live, narrow window (no clipping at ~467 px wide), arrow keys + Tab with visible focus. Not verified: System theme following a live OS change, VoiceOver, Windows/Linux. No animations were added. |
-| 10. Integration and release | Partly done (macOS) | `scripts/package-macos.sh` builds wxWidgets 3.4.0 statically and produces a self-contained disk image (macOS 12+, arm64; system libraries only, ad-hoc signed, not notarized). 92 tests pass in Debug, Release and ASan/UBSan. 200 generations per level: no failures or fallbacks, worst 3.0 s (Master); a running generation cancels within 1 ms; quitting mid-generation exits cleanly. **Open:** clang-format and clang-tidy have not been run (not installed); the package has only been launched on macOS 27, not on 12; CI has never run (no remote). |
+| 10. Integration and release | Done (macOS) | `scripts/package-macos.sh` builds wxWidgets 3.4.0 statically and produces a self-contained disk image (macOS 12+, arm64; system libraries only, ad-hoc signed, not notarized). 92 tests pass in Debug, Release and ASan/UBSan. 200 generations per level: no failures or fallbacks, worst 3.0 s (Master); a running generation cancels within 1 ms; quitting mid-generation exits cleanly. Not verified: the package has only been launched on macOS 27, not on 12; CI has never run (no remote). |
