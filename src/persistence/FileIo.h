@@ -15,7 +15,8 @@ std::optional<std::string> readTextFile(const std::filesystem::path& path);
 bool writeTextFileAtomically(const std::filesystem::path& path, const std::string& text);
 
 // Moves an unreadable file out of the way (to `<name>.corrupt`, replacing an older one) so it is not parsed
-// again and is kept for inspection. Best effort.
-void quarantineFile(const std::filesystem::path& path);
+// again and is kept for inspection. Returns false if it could not be moved; the file is then left where it is,
+// and the caller must not overwrite or delete it.
+bool quarantineFile(const std::filesystem::path& path);
 
 }  // namespace sudoku

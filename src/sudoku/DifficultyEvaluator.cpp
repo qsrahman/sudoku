@@ -512,13 +512,6 @@ std::optional<Deduction> findNextDeduction(const CandidateGrid& grid, Technique 
     return std::nullopt;
 }
 
-std::optional<Deduction> nextDeduction(const Board& board) {
-    if (hasConflicts(board)) {
-        return std::nullopt;
-    }
-    return findNextDeduction(CandidateGrid::fromBoard(board));
-}
-
 DifficultyResult evaluateDifficulty(const Board& board, Technique limit) {
     DifficultyResult result;
     if (hasConflicts(board)) {

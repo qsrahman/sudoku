@@ -27,8 +27,8 @@ StoredSettings SettingsManager::load() const {
         return stored;
     }
     const json doc = json::parse(*text, nullptr, false);
-    if (!doc.is_object() || doc.value("version", 0) != kSettingsVersion) {
-        quarantineFile(path_);
+    if (!doc.is_object() || doc.value("version", json()) != kSettingsVersion) {
+        preserve_ = !quarantineFile(path_);
         return stored;
     }
 
@@ -83,6 +83,9 @@ StoredSettings SettingsManager::load() const {
 }
 
 bool SettingsManager::save(const StoredSettings& stored) const {
+    if (preserve_) {
+        return false;
+    }
     const Settings& s = stored.settings;
     json doc;
     doc["version"] = kSettingsVersion;

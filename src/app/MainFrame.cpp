@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 #include <wx/aboutdlg.h>
 #include <wx/menu.h>
@@ -25,7 +26,8 @@ constexpr int kClockIntervalMs = 250;  // display refresh only; elapsed time com
 constexpr int kAutosaveIntervalMs = 30000;
 
 std::filesystem::path appDataDirectory() {
-    return std::filesystem::path(wxStandardPaths::Get().GetUserDataDir().ToStdString(wxConvUTF8));
+    // Wide, not narrow: a narrow string is read as the ANSI code page on Windows, breaking non-ASCII names.
+    return std::filesystem::path(wxStandardPaths::Get().GetUserDataDir().ToStdWstring());
 }
 
 #ifdef __WXOSX__
@@ -64,7 +66,7 @@ MainFrame::MainFrame()
     Bind(wxEVT_CHAR_HOOK, &MainFrame::onCharHook, this);
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::onClose, this);
     Bind(wxEVT_SYS_COLOUR_CHANGED, [this](wxSysColourChangedEvent& event) {
-        applyTheme();  // the System theme follows the OS appearance live
+        applyPalette();  // the System theme follows the OS appearance live
         event.Skip();
     });
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); }, ID_CLOCK_TIMER);
@@ -85,6 +87,9 @@ MainFrame::MainFrame()
         lastSaved_ = controller_.game();
         syncUi();
     } else {
+        if (saved) {
+            saves_.quarantine();  // keep the rejected save; the new game would otherwise overwrite it
+        }
         requestNewGame(settings_.defaultDifficulty, false);
     }
     panel_->focusBoard();
@@ -219,13 +224,24 @@ bool MainFrame::confirmDiscardingGame(const wxString& question, const wxString& 
     wxMessageDialog dialog(this, question, "Sudoku", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
     dialog.SetExtendedMessage("Your progress on the current puzzle will be lost.");
     dialog.SetYesNoLabels(action, "Keep Playing");
-    return dialog.ShowModal() == wxID_YES;
+    dialogOpen_ = true;
+    const bool confirmed = dialog.ShowModal() == wxID_YES;
+    dialogOpen_ = false;
+    if (!confirmed && held_) {  // an earlier, already confirmed request arrived meanwhile
+        startPuzzle(*std::exchange(held_, std::nullopt));
+    }
+    return confirmed;
 }
 
 void MainFrame::requestNewGame(Difficulty difficulty, bool confirm) {
     if (confirm && !confirmDiscardingGame("Abandon this game and start a new one?", "New Game")) {
         return;
     }
+    if (held_ && held_->difficulty.level == difficulty) {
+        startPuzzle(*std::exchange(held_, std::nullopt));
+        return;
+    }
+    held_.reset();
     // The current game stays playable (and its clock keeps running) until the new puzzle arrives. Starting
     // another request cancels the previous one.
     currentRequest_ = worker_.start(difficulty);
@@ -238,6 +254,7 @@ void MainFrame::restartGame() {
         !confirmDiscardingGame("Restart this puzzle from the beginning?", "Restart")) {
         return;
     }
+    discardPendingPuzzle();
     controller_.restart();
     syncUi();
     panel_->focusBoard();
@@ -248,27 +265,46 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
         return;  // a newer request replaced this one
     }
     generating_ = false;
-    const auto result = event.GetPayload<std::optional<GeneratedPuzzle>>();
     panel_->setGenerating(false);
+    const auto result = event.GetPayload<std::optional<GeneratedPuzzle>>();
+    if (!result) {
+        wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
+                     wxOK | wxICON_WARNING, this);
+    } else if (dialogOpen_) {
+        held_ = *result;
+    } else {
+        startPuzzle(*result);
+    }
+}
+
+void MainFrame::startPuzzle(const GeneratedPuzzle& puzzle) {
     // Replacing an unfinished game abandons it; replacing a completed or failed one records nothing more.
     std::optional<GameRecord> abandoned;
     if (unfinished()) {
         abandoned = makeRecord(GameOutcome::Abandoned);
     }
-    if (!result || !controller_.startGame(*result)) {
+    if (!controller_.startGame(puzzle)) {
         wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
                      wxOK | wxICON_WARNING, this);
         syncUi();
         return;
     }
     if (abandoned) {
-        log_.append(*abandoned);
+        noteWrite(log_.append(*abandoned));
     }
     controller_.clearSelection();
     shownStatus_ = GameStatus::Active;
     saveGame(true);
     syncUi();
     panel_->focusBoard();
+}
+
+void MainFrame::discardPendingPuzzle() {
+    worker_.cancel();
+    currentRequest_ = 0;  // ignore a result already queued
+    generating_ = false;
+    held_.reset();
+    panel_->setGenerating(false);
 }
 
 void MainFrame::syncUi() {
@@ -285,8 +321,8 @@ void MainFrame::syncUi() {
             if (status == GameStatus::Completed) {
                 previousBest_ = bestTime(log_.records(), controller_.game()->difficulty);
             }
-            log_.append(makeRecord(status == GameStatus::Completed ? GameOutcome::Completed
-                                                                    : GameOutcome::Failed));
+            noteWrite(log_.append(makeRecord(status == GameStatus::Completed ? GameOutcome::Completed
+                                                                             : GameOutcome::Failed)));
             saves_.clear();
             lastSaved_.reset();
             CallAfter([this, status] { showEndDialog(status); });  // not from inside the event that caused it
@@ -301,13 +337,19 @@ void MainFrame::showEndDialog(GameStatus status) {
     if (!game || game->status != status) {
         return;  // the game moved on while the dialog was pending
     }
+    dialogOpen_ = true;
     if (status == GameStatus::Completed) {
-        if (ui::showCompletionDialog(this, *game, controller_.elapsed(), previousBest_) == ui::CompletionChoice::NewGame) {
+        const auto choice = ui::showCompletionDialog(this, *game, controller_.elapsed(), previousBest_);
+        dialogOpen_ = false;
+        if (choice == ui::CompletionChoice::NewGame) {
             requestNewGame(panel_->selectedDifficulty(), false);
         }
     } else {
-        switch (ui::showFailedDialog(this, *game, controller_.elapsed())) {
+        const auto choice = ui::showFailedDialog(this, *game, controller_.elapsed());
+        dialogOpen_ = false;
+        switch (choice) {
             case ui::FailureChoice::Retry:
+                discardPendingPuzzle();
                 controller_.restart();
                 shownStatus_ = GameStatus::Active;
                 syncUi();
@@ -328,9 +370,12 @@ void MainFrame::onCharHook(wxKeyEvent& event) {
 void MainFrame::onClose(wxCloseEvent& event) {
     clockTimer_.Stop();
     autosaveTimer_.Stop();
+    discardPendingPuzzle();  // joins the generator before anything it posts to can disappear
     saveGame(true);
     saveSettings();
-    worker_.cancel();  // join the generator before anything it posts to can disappear
+    if (writeFailed_) {
+        warnWriteFailure();  // now: a queued warning would be dropped with the frame
+    }
     event.Skip();      // continue with the default close, which destroys the frame
 }
 
@@ -360,6 +405,8 @@ void MainFrame::applySettings() {
 }
 
 void MainFrame::applyTheme() {
+    // Only call this for a settings change: SetAppearance() itself raises wxEVT_SYS_COLOUR_CHANGED, so calling
+    // it from that event's handler recurses until the stack overflows.
     // Where the toolkit supports it (macOS, GTK), the whole application, native controls and dialogs
     // included, switches appearance, so a forced Light or Dark theme is consistent. Where it does not, only
     // the board and our own panel/labels are recolored and native controls keep the system look.
@@ -367,12 +414,15 @@ void MainFrame::applyTheme() {
     const Appearance requested = settings_.theme == Theme::Light  ? Appearance::Light
                                  : settings_.theme == Theme::Dark ? Appearance::Dark
                                                                   : Appearance::System;
-    const bool nativeSwitched = wxTheApp->SetAppearance(requested) == wxApp::AppearanceResult::Ok;
+    nativeThemed_ = wxTheApp->SetAppearance(requested) == wxApp::AppearanceResult::Ok;
+    applyPalette();
+}
 
+void MainFrame::applyPalette() {
     const bool dark = settings_.theme == Theme::Dark ||
                       (settings_.theme == Theme::System && wxSystemSettings::GetAppearance().IsDark());
     panel_->setPalette(dark ? ui::darkPalette() : ui::lightPalette(),
-                       settings_.theme != Theme::System && !nativeSwitched);
+                       settings_.theme != Theme::System && !nativeThemed_);
     Refresh();
 }
 
@@ -403,9 +453,29 @@ void MainFrame::saveGame(bool force) {
     }
     GameState state = *game;
     state.elapsed = controller_.elapsed();
-    if (saves_.save(state)) {
+    const bool saved = saves_.save(state);
+    if (saved) {
         lastSaved_ = state;
     }
+    noteWrite(saved);
+}
+
+void MainFrame::noteWrite(bool succeeded) {
+    if (!succeeded && !writeFailed_) {
+        writeFailed_ = true;
+        CallAfter([this] { warnWriteFailure(); });  // not from inside the event that caused the write
+    }
+}
+
+void MainFrame::warnWriteFailure() {
+    if (writeWarned_) {
+        return;
+    }
+    writeWarned_ = true;
+    wxMessageBox("Your game, settings or statistics could not be saved. Check that this folder is writable "
+                 "and the disk has space:\n\n" +
+                     wxString(dataDir_.wstring()),
+                 "Sudoku", wxOK | wxICON_WARNING, this);
 }
 
 void MainFrame::saveSettings() {
@@ -416,7 +486,7 @@ void MainFrame::saveSettings() {
     } else if (const auto previous = settingsStore_.load().window) {
         stored.window = previous;  // keep the last normal geometry
     }
-    settingsStore_.save(stored);
+    noteWrite(settingsStore_.save(stored));
 }
 
 void MainFrame::restoreWindowGeometry() {

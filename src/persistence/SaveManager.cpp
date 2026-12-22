@@ -42,6 +42,9 @@ std::optional<std::array<T, N>> arrayFromJson(const json& value) {
 }  // namespace
 
 bool SaveManager::save(const GameState& state) const {
+    if (preserve_) {
+        return false;
+    }
     json doc;
     doc["version"] = kSaveVersion;
     doc["difficulty"] = std::string(difficultyName(state.difficulty));
@@ -64,13 +67,13 @@ std::optional<GameState> SaveManager::load() const {
         return std::nullopt;
     }
     const auto fail = [this]() -> std::optional<GameState> {
-        quarantineFile(path_);
+        quarantine();
         return std::nullopt;
     };
 
     try {
         const json doc = json::parse(*text);
-        if (!doc.is_object() || doc.value("version", 0) != kSaveVersion) {
+        if (!doc.is_object() || doc.value("version", json()) != kSaveVersion) {
             return fail();
         }
         GameState state;
@@ -108,7 +111,14 @@ std::optional<GameState> SaveManager::load() const {
     }
 }
 
+void SaveManager::quarantine() const {
+    preserve_ = !quarantineFile(path_);
+}
+
 void SaveManager::clear() const {
+    if (preserve_) {
+        return;
+    }
     std::error_code ec;
     std::filesystem::remove(path_, ec);
 }

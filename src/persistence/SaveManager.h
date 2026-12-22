@@ -20,11 +20,14 @@ public:
     // Missing file: nullopt. Unreadable, malformed or unsupported file: moved aside, then nullopt.
     std::optional<GameState> load() const;
     void clear() const;
+    // Moves the save aside, for one that parsed but that the controller refused, so it is not overwritten.
+    void quarantine() const;
 
     const std::filesystem::path& path() const { return path_; }
 
 private:
     std::filesystem::path path_;
+    mutable bool preserve_ = false;  // a rejected save could not be moved aside: never write or delete it
 };
 
 }  // namespace sudoku

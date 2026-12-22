@@ -327,3 +327,47 @@ TEST_CASE("the game log survives restart, skips bad records and can be reset", "
     writeRaw(log.path(), R"({"version":2,"games":[]})");
     REQUIRE(StatisticsManager(dir.path).records().empty());
 }
+
+TEST_CASE("a version field of the wrong type is rejected, not thrown", "[persistence]") {
+    for (const char* version : { "\"1\"", "null", "true", "[1]", "{}" }) {
+        CAPTURE(version);
+        TempDir dir;
+        const std::string doc = std::string("{\"version\":") + version + ",\"games\":[]}";
+        writeRaw(dir.path / "settings.json", doc);
+        writeRaw(dir.path / "current-game.json", doc);
+        writeRaw(dir.path / "completed-games.json", doc);
+
+        REQUIRE_NOTHROW(SettingsManager(dir.path).load());
+        REQUIRE_NOTHROW(SaveManager(dir.path).load());
+        REQUIRE_NOTHROW(StatisticsManager(dir.path));
+    }
+}
+
+TEST_CASE("a corrupt file that cannot be moved aside is left untouched", "[persistence]") {
+    TempDir dir;
+    const std::string garbage = "not json";
+    for (const char* name : { "settings.json", "current-game.json", "completed-games.json" }) {
+        writeRaw(dir.path / name, garbage);
+        // A non-empty directory where the .corrupt copy would go makes the rename fail.
+        const auto blocker = dir.path / (std::string(name) + ".corrupt");
+        std::filesystem::create_directory(blocker);
+        writeRaw(blocker / "keep", "x");
+    }
+
+    SettingsManager settings(dir.path);
+    settings.load();
+    REQUIRE_FALSE(settings.save({}));
+
+    SaveManager saves(dir.path);
+    REQUIRE_FALSE(saves.load().has_value());
+    REQUIRE_FALSE(saves.save(GameState{}));
+    saves.clear();
+
+    StatisticsManager log(dir.path);
+    REQUIRE_FALSE(log.append({ GameOutcome::Completed, Difficulty::Easy, std::chrono::milliseconds(1), 0, 0 }));
+
+    for (const char* name : { "settings.json", "current-game.json", "completed-games.json" }) {
+        CAPTURE(name);
+        REQUIRE(readTextFile(dir.path / name) == garbage);
+    }
+}

@@ -76,9 +76,9 @@ StatisticsManager::StatisticsManager(std::filesystem::path directory)
         return;
     }
     const json doc = json::parse(*text, nullptr, false);
-    if (!doc.is_object() || doc.value("version", 0) != kLogVersion || !doc.contains("games") ||
+    if (!doc.is_object() || doc.value("version", json()) != kLogVersion || !doc.contains("games") ||
         !doc["games"].is_array()) {
-        quarantineFile(path_);
+        preserve_ = !quarantineFile(path_);
         return;
     }
     for (const json& entry : doc["games"]) {
@@ -89,6 +89,9 @@ StatisticsManager::StatisticsManager(std::filesystem::path directory)
 }
 
 bool StatisticsManager::write() const {
+    if (preserve_) {
+        return false;
+    }
     json games = json::array();
     for (const GameRecord& record : records_) {
         games.push_back({ { "outcome", outcomeName(record.outcome) },
@@ -112,6 +115,9 @@ bool StatisticsManager::reset() {
     records_.clear();
     std::error_code ec;
     std::filesystem::remove(path_, ec);
+    if (!ec) {
+        preserve_ = false;  // the user chose to delete it
+    }
     return !ec;
 }
 

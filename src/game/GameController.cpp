@@ -46,6 +46,9 @@ bool GameController::startGame(const Board& puzzle, const Board& solution, Diffi
     state.solution = solution;
     state.difficulty = difficulty;
     game_ = state;
+    hint_.reset();
+    lastCountedHint_.reset();
+    eliminated_ = {};
     undo_.clear();
     redo_.clear();
     startClock();
@@ -79,6 +82,7 @@ bool GameController::loadGame(GameState state) {
     game_ = std::move(state);
     hint_.reset();
     lastCountedHint_.reset();
+    eliminated_ = {};
     undo_.clear();
     redo_.clear();
     return true;
@@ -96,6 +100,7 @@ void GameController::resetProgress() {
     state.status = GameStatus::Active;
     hint_.reset();
     lastCountedHint_.reset();
+    eliminated_ = {};
     undo_.clear();
     redo_.clear();
 }
@@ -171,12 +176,13 @@ void GameController::clearSelection() {
 }
 
 GameController::EditSnapshot GameController::snapshot() const {
-    return { game_->playerValues, game_->notes };
+    return { game_->playerValues, game_->notes, eliminated_ };
 }
 
 void GameController::restore(const EditSnapshot& edit) {
     game_->playerValues = edit.playerValues;
     game_->notes = edit.notes;
+    eliminated_ = edit.eliminated;
 }
 
 void GameController::recordEdit() {
@@ -322,10 +328,14 @@ GameController::HintResult GameController::requestHint() {
         return HintResult::Unavailable;
     }
     GameState& state = *game_;
-    const Board board = hintBoard();
+    // hintBoard() holds only correct values, so it never has conflicts.
+    CandidateGrid grid = CandidateGrid::fromBoard(hintBoard());
+    for (std::size_t i = 0; i < grid.cands.size(); ++i) {
+        grid.cands[i] = static_cast<CandidateMask>(grid.cands[i] & ~eliminated_[i]);
+    }
 
     if (!hint_) {
-        hint_ = nextDeduction(board);
+        hint_ = findNextDeduction(grid);
         if (!hint_) {
             return HintResult::Unavailable;
         }
@@ -342,9 +352,13 @@ GameController::HintResult GameController::requestHint() {
         enterValue(hint.placeCell, hint.placeDigit);
         return HintResult::Applied;
     }
-    const CandidateGrid grid = CandidateGrid::fromBoard(board);
     recordEdit();
     for (const Elimination& elimination : hint.eliminations) {
+        CandidateMask& removed = eliminated_[sz(elimination.cell)];
+        removed = static_cast<CandidateMask>(removed | elimination.digits);
+        if (state.playerValues[sz(elimination.cell)] != 0) {
+            continue;  // a wrong entry is sitting here; notes are only allowed on empty cells
+        }
         CandidateMask& notes = state.notes[sz(elimination.cell)];
         if (notes == 0) {
             notes = grid.cands[sz(elimination.cell)];

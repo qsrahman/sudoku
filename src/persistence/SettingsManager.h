@@ -35,6 +35,7 @@ public:
 
 private:
     std::filesystem::path path_;
+    mutable bool preserve_ = false;  // a corrupt file could not be moved aside: never overwrite it
 };
 
 }  // namespace sudoku

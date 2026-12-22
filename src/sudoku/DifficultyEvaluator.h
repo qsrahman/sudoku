@@ -93,10 +93,6 @@ std::optional<Deduction> findDeduction(const CandidateGrid& grid, Technique tech
 // The simplest applicable deduction, trying techniques in order up to and including `limit`.
 std::optional<Deduction> findNextDeduction(const CandidateGrid& grid, Technique limit = Technique::XWing);
 
-// The next deduction for a board as it stands (used for hints). Returns nullopt if the board has a
-// conflict, is complete, or needs a technique this evaluator does not implement.
-std::optional<Deduction> nextDeduction(const Board& board);
-
 struct DifficultyResult {
     bool solved = false;                  // fully solved using only the implemented techniques
     std::optional<Difficulty> level;      // set only when solved

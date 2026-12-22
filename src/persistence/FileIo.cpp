@@ -49,14 +49,12 @@ bool writeTextFileAtomically(const std::filesystem::path& path, const std::strin
     return true;
 }
 
-void quarantineFile(const std::filesystem::path& path) {
+bool quarantineFile(const std::filesystem::path& path) {
     std::error_code ec;
     std::filesystem::path target = path;
     target += ".corrupt";
     std::filesystem::rename(path, target, ec);
-    if (ec) {
-        std::filesystem::remove(path, ec);
-    }
+    return !ec;
 }
 
 }  // namespace sudoku

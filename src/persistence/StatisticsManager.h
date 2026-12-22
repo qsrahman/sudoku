@@ -31,6 +31,7 @@ private:
 
     std::filesystem::path path_;
     std::vector<GameRecord> records_;
+    bool preserve_ = false;  // a corrupt log could not be moved aside: never overwrite it
 };
 
 }  // namespace sudoku

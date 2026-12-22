@@ -34,7 +34,7 @@ struct GameRules {
 class GameController {
 public:
     using NowFn = std::function<std::chrono::steady_clock::time_point()>;
-    static constexpr std::size_t kMaxHistory = 256;  // undo steps kept (a snapshot is ~250 bytes)
+    static constexpr std::size_t kMaxHistory = 256;  // undo steps kept (a snapshot is ~400 bytes)
 
     // `now` is the monotonic time source; it defaults to std::chrono::steady_clock and exists so tests can
     // control time.
@@ -97,6 +97,9 @@ public:
     // empty notes with computed candidates. Applying is one undo step. Any other edit, undo, redo or restart
     // discards a shown hint. Unavailable means no logical deduction exists (nothing is counted).
     //
+    // Applied eliminations are remembered, so the next hint builds on them; undo and redo move that memory
+    // with the board. It is not saved: after a restore an elimination may be offered (and counted) again.
+    //
     // Deductions are computed from the clues plus the player's *correct* entries only, so a wrong entry can
     // never produce a misleading hint.
     HintResult requestHint();
@@ -130,6 +133,7 @@ private:
     struct EditSnapshot {
         std::array<std::uint8_t, kCellCount> playerValues;
         std::array<CandidateMask, kCellCount> notes;
+        std::array<CandidateMask, kCellCount> eliminated;
     };
 
     bool isActive() const { return game_ && game_->status == GameStatus::Active; }
@@ -147,6 +151,9 @@ private:
     GameRules rules_;
     std::optional<Deduction> hint_;
     std::optional<Deduction> lastCountedHint_;
+    // Candidates ruled out by applied elimination hints. Deductions use only correct values, so these stay
+    // true of the solution whatever the player does next.
+    std::array<CandidateMask, kCellCount> eliminated_{};
     std::optional<GameState> game_;
     bool notesMode_ = false;
     bool running_ = false;

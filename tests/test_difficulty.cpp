@@ -388,17 +388,3 @@ TEST_CASE("every deduction is consistent with the unique solution", "[difficulty
         REQUIRE(seen[static_cast<std::size_t>(t)]);
     }
 }
-
-TEST_CASE("nextDeduction gives a hint for the board as it stands", "[difficulty]") {
-    const Board puzzle = parse(kPuzzle);
-    const auto d = nextDeduction(puzzle);
-    REQUIRE(d.has_value());
-    REQUIRE(d->placeCell >= 0);
-    REQUIRE(d->placeDigit == parse(kSolved).at(d->placeCell));
-    REQUIRE_FALSE(describe(*d).empty());
-
-    REQUIRE_FALSE(nextDeduction(parse(kSolved)).has_value());  // nothing left to deduce
-    Board conflict = puzzle;
-    conflict.set(1, 5);
-    REQUIRE_FALSE(nextDeduction(conflict).has_value());
-}

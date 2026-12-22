@@ -799,3 +799,77 @@ TEST_CASE("fill candidates computes notes for empty cells in one undo step", "[g
     REQUIRE(f.game.undo());
     REQUIRE(f.state().notes[static_cast<std::size_t>(kCell)] == 0);
 }
+
+namespace {
+
+// Starts a bundled puzzle, so hint tests can use boards that are known to need eliminations.
+void startBundled(GameController& game, Difficulty difficulty, std::string_view text) {
+    const Board puzzle = parse(text);
+    const auto solution = solve(puzzle);
+    REQUIRE(solution.has_value());
+    REQUIRE(game.startGame(puzzle, *solution, difficulty));
+}
+
+// Applies hints until the next one is an elimination, and leaves that one unshown.
+Deduction advanceToElimination(GameController& game) {
+    for (int i = 0; i < 100; ++i) {
+        REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+        const Deduction hint = *game.activeHint();
+        if (hint.placeCell < 0) {
+            game.dismissHint();
+            return hint;
+        }
+        REQUIRE(game.requestHint() == GameController::HintResult::Applied);
+    }
+    FAIL("no elimination hint found");
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("every bundled puzzle can be finished by hints alone", "[game][hints]") {
+    for (int d = 0; d < kDifficultyCount; ++d) {
+        const auto difficulty = static_cast<Difficulty>(d);
+        for (const std::string_view text : fallbackPuzzles(difficulty)) {
+            CAPTURE(difficultyName(difficulty), text);
+            GameController game;
+            startBundled(game, difficulty, text);
+            for (int i = 0; i < 500 && game.game()->status == GameStatus::Active; ++i) {
+                REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+                REQUIRE(game.requestHint() == GameController::HintResult::Applied);
+            }
+            REQUIRE(game.game()->status == GameStatus::Completed);
+        }
+    }
+}
+
+TEST_CASE("undoing an applied elimination offers it again", "[game][hints]") {
+    GameController game;
+    startBundled(game, Difficulty::Expert, fallbackPuzzles(Difficulty::Expert).front());
+    const Deduction elimination = advanceToElimination(game);
+
+    REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE(game.requestHint() == GameController::HintResult::Applied);
+    REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE_FALSE(*game.activeHint() == elimination);  // progress was remembered
+
+    REQUIRE(game.undo());
+    REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE(*game.activeHint() == elimination);
+}
+
+TEST_CASE("an elimination hint over a wrong entry leaves a loadable game", "[game][hints]") {
+    GameController game;
+    startBundled(game, Difficulty::Expert, fallbackPuzzles(Difficulty::Expert).front());
+    const Deduction elimination = advanceToElimination(game);
+
+    const int cell = elimination.eliminations.front().cell;
+    const int wrong = game.game()->solution.at(cell) % 9 + 1;
+    REQUIRE(game.enterValue(cell, wrong));
+    REQUIRE(game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE(game.requestHint() == GameController::HintResult::Applied);
+
+    REQUIRE(game.game()->notes[static_cast<std::size_t>(cell)] == 0);
+    GameController restored;
+    REQUIRE(restored.loadGame(*game.game()));
+}
