@@ -72,7 +72,6 @@ add_executable(sudoku WIN32 MACOSX_BUNDLE
     src/app/SudokuApp.cpp
     src/app/MainFrame.cpp
     src/app/GenerationWorker.cpp
-    src/ui/FlatButton.cpp
     src/ui/GamePanel.cpp
     src/ui/SudokuBoardPanel.cpp
     src/ui/GameDialogs.cpp

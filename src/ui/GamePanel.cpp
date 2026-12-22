@@ -3,9 +3,13 @@
 #include <optional>
 #include <string>
 
-#include <wx/menu.h>
+#include <wx/bmpbndl.h>
+#include <wx/bmpbuttn.h>
+#include <wx/button.h>
+#include <wx/choice.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/tglbtn.h>
 
 #include "game/TimeFormat.h"
 #include "ui/GameEvents.h"
@@ -22,9 +26,10 @@ constexpr int kSideBySideMinWidthDip = 700;
 constexpr int kColumnWidthDip = 276;
 constexpr int kSpacingDip = 12;
 constexpr int kGapDip = 8;
-constexpr int kFirstDifficultyId = wxID_HIGHEST + 200;
+// macOS only fits a bitmap inside a button's bezel from about this size up.
+constexpr int kIconDip = 20;
 
-// Icon bodies for FlatButton: 24x24, stroked.
+// SVG icon bodies: 24x24, stroked.
 constexpr const char* kStatsIcon = "<path d='M5 20v-8 M12 20V4 M19 20v-12'/>";
 constexpr const char* kSettingsIcon =
     "<circle cx='12' cy='12' r='3'/><path d='M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 "
@@ -52,6 +57,14 @@ wxFont scaledFont(const wxFont& base, double factor, wxFontWeight weight) {
     return font;
 }
 
+wxBitmapBundle icon(const char* body, const wxColour& colour, const wxWindow& window) {
+    const std::string svg =
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" +
+        colour.GetAsString(wxC2S_HTML_SYNTAX).ToStdString() +
+        "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + body + "</svg>";
+    return wxBitmapBundle::FromSVG(svg.c_str(), window.FromDIP(wxSize(kIconDip, kIconDip)));
+}
+
 }  // namespace
 
 GamePanel::GamePanel(wxWindow* parent, GameController& controller)
@@ -62,18 +75,10 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
     wxSizerItem* boardItem = body_->Add(board_, 1, wxSHAPED | wxALIGN_CENTER | wxALL, spacing);
     boardItem->SetRatio(1.0f);  // keep the board square
     buildControls();
-    setSelectedDifficulty(difficulty_);
+    applyButtonColours();
     SetSizer(body_);
     Bind(wxEVT_SIZE, &GamePanel::onSize, this);
     updateFromGame();
-}
-
-FlatButton* GamePanel::addButton(const wxString& label, const wxString& tip, FlatButton::Kind kind,
-                                 std::string icon) {
-    auto* button = new FlatButton(this, label, kind, std::move(icon));
-    button->SetToolTip(tip);
-    buttons_.push_back(button);
-    return button;
 }
 
 void GamePanel::buildControls() {
@@ -81,30 +86,39 @@ void GamePanel::buildControls() {
     const int gap = FromDIP(kGapDip);
     controls_ = new wxBoxSizer(wxVERTICAL);
     // Runs the action, redraws through the frame, and returns the keyboard to the board.
-    const auto act = [this](FlatButton* button, auto action) {
-        button->Bind(wxEVT_BUTTON, [this, action](wxCommandEvent&) {
+    const auto act = [this](wxWindow* button, auto action, const auto& type) {
+        button->Bind(type, [this, action](wxCommandEvent&) {
             action();
             notifyChanged();
             focusBoard();
         });
     };
+    const auto iconButton = [this](const wxString& tip) {
+        // The bitmap is set by applyButtonColours.
+        auto* button = new wxBitmapButton();
+        button->Create(this, wxID_ANY, wxBitmapBundle());
+        button->SetToolTip(tip);
+        button->SetMinSize(FromDIP(wxSize(40, 36)));
+        return button;
+    };
 
     // Difficulty of the next game, statistics and settings.
     top_ = new wxBoxSizer(wxHORIZONTAL);
-    difficultyButton_ = addButton("", "Difficulty of the next game", FlatButton::Kind::Card);
-    difficultyButton_->SetMinSize(FromDIP(wxSize(112, 36)));
-    difficultyButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { chooseDifficulty(); });
-    top_->Add(difficultyButton_, wxSizerFlags().CenterVertical());
-    top_->AddStretchSpacer(1);
-    auto* stats = addButton("Statistics", "Show your statistics", FlatButton::Kind::Card, kStatsIcon);
-    auto* settings = addButton("Settings", "Open settings", FlatButton::Kind::Card, kSettingsIcon);
-    for (FlatButton* button : { stats, settings }) {
-        button->setIconOnly();
-        button->SetMinSize(FromDIP(wxSize(36, 36)));
-        top_->Add(button, wxSizerFlags().Border(wxLEFT, gap));
+    difficultyChoice_ = new wxChoice(this, wxID_ANY);
+    for (int d = 0; d < kDifficultyCount; ++d) {
+        difficultyChoice_->Append(text(std::string(difficultyName(static_cast<Difficulty>(d)))));
     }
-    stats->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(ID_SHOW_STATISTICS); });
-    settings->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(wxID_PREFERENCES); });
+    difficultyChoice_->SetSelection(0);
+    difficultyChoice_->SetToolTip("Difficulty of the next game");
+    top_->Add(difficultyChoice_, wxSizerFlags().CenterVertical());
+    top_->AddStretchSpacer(1);
+    statsButton_ = iconButton("Show your statistics");
+    settingsButton_ = iconButton("Open settings");
+    for (wxBitmapButton* button : { statsButton_, settingsButton_ }) {
+        top_->Add(button, wxSizerFlags().CenterVertical().Border(wxLEFT, gap));
+    }
+    statsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(ID_SHOW_STATISTICS); });
+    settingsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(wxID_PREFERENCES); });
     controls_->Add(top_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
     // Time, counters and status, with pause beside them.
@@ -122,53 +136,55 @@ void GamePanel::buildControls() {
     info->Add(countersLabel_);
     info->Add(statusLabel_);
     clock->Add(info, wxSizerFlags(1).CenterVertical());
-    pauseButton_ = addButton("Pause", "Pause or resume the game", FlatButton::Kind::Muted, kPauseIcon);
-    pauseButton_->setIconOnly();
-    pauseButton_->SetMinSize(FromDIP(wxSize(44, 44)));
+    pauseButton_ = iconButton("Pause or resume the game");
     act(pauseButton_, [this] {
         if (controller_.game() && controller_.game()->status == GameStatus::Paused) {
             controller_.resume();
         } else {
             controller_.pause();
         }
-    });
+    }, wxEVT_BUTTON);
     clock->Add(pauseButton_, wxSizerFlags().CenterVertical());
     controls_->Add(clock, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
-    // Number pad.
+    // Number pad. The labels (digit and how many are left) are set by updateDigitLabels.
     pad_ = new wxGridSizer(3, 3, gap, gap);
     for (int digit = 1; digit <= 9; ++digit) {
-        auto* button = addButton(wxString::Format("%d", digit),
-                                 wxString::Format("Enter %d (or add it as a note in notes mode)", digit),
-                                 FlatButton::Kind::Card);
+        auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d\n", digit));
+        button->SetToolTip(wxString::Format("Enter %d (or add it as a note in notes mode)", digit));
         button->SetMinSize(FromDIP(wxSize(36, 52)));
-        act(button, [this, digit] { controller_.inputDigit(digit); });
+        act(button, [this, digit] { controller_.inputDigit(digit); }, wxEVT_BUTTON);
         digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
         pad_->Add(button, wxSizerFlags().Expand());
     }
     controls_->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
     // Actions.
-    tools_ = new wxBoxSizer(wxVERTICAL);
+    auto* tools = new wxBoxSizer(wxVERTICAL);
     auto* primary = new wxGridSizer(1, 4, 0, gap);
     auto* secondary = new wxGridSizer(1, 3, 0, gap);
-    const auto addTool = [&](wxGridSizer* row, const wxString& label, const wxString& tip, const char* icon) {
-        auto* button = addButton(label, tip, FlatButton::Kind::Muted, icon);
-        button->SetMinSize(FromDIP(wxSize(44, icon[0] != '\0' ? 52 : 36)));
+    const auto add = [this](wxGridSizer* row, auto* button, const wxString& tip) {
+        button->SetToolTip(tip);
+        button->SetMinSize(FromDIP(wxSize(44, -1)));
         row->Add(button, wxSizerFlags().Expand());
         return button;
     };
-    undoButton_ = addTool(primary, "Undo", "Undo the last change", kUndoIcon);
-    eraseButton_ = addTool(primary, "Erase", "Clear the selected cell (Backspace or Delete)", kEraseIcon);
-    notesButton_ = addTool(primary, "Notes", "Notes mode (N): digits add or remove pencil marks", kNotesIcon);
-    hintButton_ = addTool(primary, "Hint", "Show the next logical step (H); press again to apply it", kHintIcon);
-    redoButton_ = addTool(secondary, "Redo", "Redo the change you undid", "");
-    fillNotesButton_ = addTool(secondary, "Fill notes", "Fill every empty cell's notes with its possible digits", "");
-    revealButton_ = addTool(secondary, "Reveal", "Fill the selected cell with its solution digit", "");
-    act(undoButton_, [this] { controller_.undo(); });
-    act(eraseButton_, [this] { controller_.eraseSelected(); });
-    act(notesButton_, [this] { controller_.toggleNotesMode(); });
-    act(redoButton_, [this] { controller_.redo(); });
+    undoButton_ = add(primary, new wxButton(this, wxID_ANY, "Undo"), "Undo the last change");
+    eraseButton_ = add(primary, new wxButton(this, wxID_ANY, "Erase"),
+                       "Clear the selected cell (Backspace or Delete)");
+    notesButton_ = add(primary, new wxToggleButton(this, wxID_ANY, "Notes"),
+                       "Notes mode (N): digits add or remove pencil marks");
+    hintButton_ = add(primary, new wxButton(this, wxID_ANY, "Hint"),
+                      "Show the next logical step (H); press again to apply it");
+    redoButton_ = add(secondary, new wxButton(this, wxID_ANY, "Redo"), "Redo the change you undid");
+    fillNotesButton_ = add(secondary, new wxButton(this, wxID_ANY, "Fill notes"),
+                           "Fill every empty cell's notes with its possible digits");
+    revealButton_ = add(secondary, new wxButton(this, wxID_ANY, "Reveal"),
+                        "Fill the selected cell with its solution digit");
+    act(undoButton_, [this] { controller_.undo(); }, wxEVT_BUTTON);
+    act(eraseButton_, [this] { controller_.eraseSelected(); }, wxEVT_BUTTON);
+    act(notesButton_, [this] { controller_.toggleNotesMode(); }, wxEVT_TOGGLEBUTTON);
+    act(redoButton_, [this] { controller_.redo(); }, wxEVT_BUTTON);
     hintButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         hint();
         focusBoard();
@@ -181,12 +197,12 @@ void GamePanel::buildControls() {
         revealValue();
         focusBoard();
     });
-    tools_->Add(primary, wxSizerFlags(4).Expand());
-    tools_->Add(secondary, wxSizerFlags(3).Expand().Border(wxTOP, gap));
-    controls_->Add(tools_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    tools->Add(primary, wxSizerFlags(4).Expand());
+    tools->Add(secondary, wxSizerFlags(3).Expand().Border(wxTOP, gap));
+    controls_->Add(tools, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
-    newGameButton_ = addButton("New game", "Start a new game at the selected difficulty", FlatButton::Kind::Primary);
-    newGameButton_->SetMinSize(FromDIP(wxSize(120, 42)));
+    newGameButton_ = new wxButton(this, wxID_ANY, "New game");
+    newGameButton_->SetToolTip("Start a new game at the selected difficulty");
     newGameButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         wxCommandEvent event(EVT_NEW_GAME_REQUESTED, GetId());
         event.SetEventObject(this);
@@ -202,19 +218,34 @@ void GamePanel::buildControls() {
     body_->Add(controls_, wxSizerFlags().Expand().Border(wxALL, spacing));
 }
 
-void GamePanel::chooseDifficulty() {
-    wxMenu menu;
-    for (int d = 0; d < kDifficultyCount; ++d) {
-        menu.AppendRadioItem(kFirstDifficultyId + d,
-                             text(std::string(difficultyName(static_cast<Difficulty>(d)))));
+void GamePanel::applyButtonColours() {
+    const auto setIcon = [this](wxAnyButton* button, const char* body) {
+        button->SetBitmap(icon(body, palette_.controlText, *this), wxTOP);
+    };
+    setIcon(statsButton_, kStatsIcon);
+    setIcon(settingsButton_, kSettingsIcon);
+    setIcon(undoButton_, kUndoIcon);
+    setIcon(eraseButton_, kEraseIcon);
+    setIcon(notesButton_, kNotesIcon);
+    setIcon(hintButton_, kHintIcon);
+    const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
+    setIcon(pauseButton_, paused ? kPlayIcon : kPauseIcon);
+    updateDigitLabels();
+}
+
+void GamePanel::updateDigitLabels() {
+    for (int digit = 1; digit <= 9; ++digit) {
+        wxButton* button = digitButtons_[static_cast<std::size_t>(digit - 1)];
+        // A disabled button greys its own text, but not a colour given in the markup.
+        const wxString colour =
+            button->IsThisEnabled()
+                ? " foreground='" + palette_.accent.GetAsString(wxC2S_HTML_SYNTAX) + "'"
+                : wxString();
+        // Below the board a key is too narrow for more than the count.
+        button->SetLabelMarkup(wxString::Format(
+            "<span size='x-large'%s>%d</span>\n<span size='small'>%d%s</span>", colour, digit,
+            controller_.game() ? controller_.remaining(digit) : 9, wide_ ? " left" : ""));
     }
-    menu.Check(kFirstDifficultyId + static_cast<int>(difficulty_), true);
-    const wxPoint below = difficultyButton_->GetPosition() + wxPoint(0, difficultyButton_->GetSize().y);
-    const int chosen = GetPopupMenuSelectionFromUser(menu, below);
-    if (chosen != wxID_NONE) {
-        setSelectedDifficulty(static_cast<Difficulty>(chosen - kFirstDifficultyId));
-    }
-    focusBoard();
 }
 
 // The header buttons take the same path as their menu items.
@@ -250,11 +281,10 @@ void GamePanel::setTimerVisible(bool visible) {
 }
 
 void GamePanel::setPalette(const Palette& palette) {
+    palette_ = palette;
     board_->setPalette(palette);
     SetBackgroundColour(palette.windowBackground);
-    for (FlatButton* button : buttons_) {
-        button->setPalette(palette);
-    }
+    applyButtonColours();
     timeLabel_->SetForegroundColour(palette.text);
     statusLabel_->SetForegroundColour(palette.text);
     countersLabel_->SetForegroundColour(palette.mutedText);
@@ -262,10 +292,12 @@ void GamePanel::setPalette(const Palette& palette) {
     Refresh();
 }
 
+Difficulty GamePanel::selectedDifficulty() const {
+    return static_cast<Difficulty>(difficultyChoice_->GetSelection());
+}
+
 void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
-    difficulty_ = difficulty;
-    difficultyButton_->SetLabel(text(std::string(difficultyName(difficulty))) +
-                                wxString::FromUTF8("  \xE2\x96\xBE"));
+    difficultyChoice_->SetSelection(static_cast<int>(difficulty));
 }
 
 void GamePanel::onSize(wxSizeEvent& event) {
@@ -282,17 +314,14 @@ void GamePanel::arrangeControls(bool wide) {
     pad_->SetCols(wide ? 3 : 9);
     pad_->SetRows(wide ? 3 : 1);
 
-    // The two rows of actions become one, so the longest label has to be shortened.
-    tools_->SetOrientation(wide ? wxVERTICAL : wxHORIZONTAL);
-    tools_->GetItem(static_cast<std::size_t>(1))->SetFlag(wxEXPAND | (wide ? wxTOP : wxLEFT));
-    fillNotesButton_->SetLabel(wide ? "Fill notes" : "Fill");
+    updateDigitLabels();
 
     // "New game" moves up beside the difficulty, leaving the height to the board.
     controls_->Detach(newGameButton_) || top_->Detach(newGameButton_);
     if (wide) {
         controls_->Insert(controls_->GetItemCount() - 1, newGameButton_, wxSizerFlags().Expand());
     } else {
-        top_->Insert(2, newGameButton_, wxSizerFlags(1).Border(wxLEFT, FromDIP(kGapDip)));
+        top_->Insert(2, newGameButton_, wxSizerFlags(1).CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
     }
     top_->GetItem(static_cast<std::size_t>(1))->SetProportion(wide ? 1 : 0);
     controls_->SetMinSize(FromDIP(wxSize(wide ? kColumnWidthDip : -1, -1)));
@@ -341,19 +370,18 @@ void GamePanel::updateFromGame() {
     statusLabel_->SetLabel(status);
     statusLabel_->Show(!status.empty());
 
-    for (int digit = 1; digit <= 9; ++digit) {
-        FlatButton* button = digitButtons_[static_cast<std::size_t>(digit - 1)];
+    for (wxButton* button : digitButtons_) {
         button->Enable(active);
-        button->setCaption(wxString::Format("%d left", game ? controller_.remaining(digit) : 9));
     }
+    updateDigitLabels();
     notesButton_->Enable(active);
-    notesButton_->setChecked(active && controller_.notesMode());
+    notesButton_->SetValue(active && controller_.notesMode());
     eraseButton_->Enable(active);
     undoButton_->Enable(controller_.canUndo());
     redoButton_->Enable(controller_.canRedo());
     pauseButton_->Enable(active || paused);
-    pauseButton_->SetLabel(paused ? "Resume" : "Pause");
-    pauseButton_->setIcon(paused ? kPlayIcon : kPauseIcon);
+    pauseButton_->SetBitmap(icon(paused ? kPlayIcon : kPauseIcon, palette_.controlText, *this));
+    pauseButton_->SetToolTip(paused ? "Resume the game" : "Pause the game");
     hintButton_->Enable(active);
     hintButton_->SetLabel(controller_.activeHint() ? "Apply" : "Hint");
     const std::optional<int>& selected = game ? game->selected : std::optional<int>{};
@@ -378,7 +406,11 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
     if (!controller_.hasGame() || event.HasAnyModifiers()) {
         return false;
     }
+    // Controls that use these keys themselves keep them.
     const wxWindow* focus = wxWindow::FindFocus();
+    if (focus == difficultyChoice_) {
+        return false;
+    }
 
     const int key = event.GetKeyCode();
     int digit = 0;

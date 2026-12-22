@@ -277,7 +277,7 @@ The main game screen contains two logical areas; the window title carries the ap
 1. **Board area:** The 9×9 Sudoku board, given the greatest visual priority.
 2. **Control column:** From the top: difficulty, statistics and settings; timer, mistake/hint counters and pause; the number pad, each digit showing how many places are left (counted from everything on the board, so it never reveals which entries are correct); undo, erase, notes and hint; redo, fill notes and reveal; new game; and the shown hint.
 
-When the controls move below the board, new game joins the difficulty row and the number pad and actions each become one row.
+When the controls move below the board, new game joins the difficulty row, the number pad becomes one row, and each digit shows the count alone.
 
 Prefer a side-by-side board/control layout when there is sufficient horizontal space. At narrower window sizes, allow the controls to move below the board or otherwise reflow without clipping. Keep the board square.
 
@@ -342,7 +342,7 @@ Use native wxWidgets controls where practical. Custom-draw only the board and an
 
 Provide System, Light and Dark theme options (see §15); System follows the OS appearance.
 
-The board and application-owned panels must use a centralized theme palette. The main screen's buttons are drawn by the application, since native buttons cannot be recoloured; they must be operable from the keyboard with visible focus, but are not exposed to screen readers on macOS (known limitation). Use native controls elsewhere where practical; native-control appearance may vary by operating system. Do not promise identical pixel-level theming of native dialogs across macOS, Windows, and Linux.
+The board and application-owned panels must use a centralized theme palette. Controls are wxWidgets' own, so they stay accessible; the palette colours what they draw (icons and digits), not their shape or fill. Use native controls where practical; native-control appearance may vary by operating system. Do not promise identical pixel-level theming of native dialogs across macOS, Windows, and Linux.
 
 Switching themes must update the active window without restarting the application, unless a platform limitation makes that impractical; if so, document the limitation.
 

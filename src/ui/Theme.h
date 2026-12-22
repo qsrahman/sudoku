@@ -25,16 +25,10 @@ struct Palette {
     wxColour hintBorder;
     wxColour windowBackground;
     wxColour text;
-    // The panel's own buttons.
-    wxColour controlFill;
-    wxColour controlBorder;
-    wxColour controlText;
-    wxColour mutedFill;  // secondary buttons
-    wxColour mutedText;  // captions and disabled buttons
-    wxColour accent;     // digits, switched-on toggles, focus
-    wxColour accentText;
-    wxColour primaryFill;  // the one main action
-    wxColour primaryText;
+    // The panel's buttons are native; only what is drawn on them takes these.
+    wxColour controlText;  // icons
+    wxColour mutedText;    // captions
+    wxColour accent;       // digits
 };
 
 inline Palette lightPalette() {
@@ -57,15 +51,9 @@ inline Palette lightPalette() {
     p.hintBorder = wxColour(143, 95, 0);
     p.windowBackground = wxColour(246, 247, 249);
     p.text = wxColour(23, 26, 33);
-    p.controlFill = wxColour(255, 255, 255);
-    p.controlBorder = wxColour(223, 227, 234);
     p.controlText = wxColour(48, 54, 69);
-    p.mutedFill = wxColour(236, 239, 244);
     p.mutedText = wxColour(91, 99, 117);
     p.accent = wxColour(36, 86, 201);
-    p.accentText = wxColour(255, 255, 255);
-    p.primaryFill = wxColour(23, 26, 33);
-    p.primaryText = wxColour(255, 255, 255);
     return p;
 }
 
@@ -89,15 +77,9 @@ inline Palette darkPalette() {
     p.hintBorder = wxColour(240, 190, 80);
     p.windowBackground = wxColour(22, 24, 30);
     p.text = wxColour(238, 240, 246);
-    p.controlFill = wxColour(35, 39, 52);
-    p.controlBorder = wxColour(52, 57, 72);
     p.controlText = wxColour(223, 227, 238);
-    p.mutedFill = wxColour(42, 47, 61);
     p.mutedText = wxColour(154, 163, 184);
     p.accent = wxColour(141, 180, 255);
-    p.accentText = wxColour(16, 20, 32);
-    p.primaryFill = wxColour(238, 240, 246);
-    p.primaryText = wxColour(22, 24, 30);
     return p;
 }
 

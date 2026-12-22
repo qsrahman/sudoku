@@ -1,17 +1,19 @@
 #pragma once
 
 #include <array>
-#include <vector>
 
 #include <wx/panel.h>
 
 #include "game/GameController.h"
-#include "ui/FlatButton.h"
 #include "ui/SudokuBoardPanel.h"
 
+class wxBitmapButton;
 class wxBoxSizer;
+class wxButton;
+class wxChoice;
 class wxGridSizer;
 class wxStaticText;
+class wxToggleButton;
 
 namespace sudoku::ui {
 
@@ -29,7 +31,7 @@ public:
     // Forgets a "no hint available" message once the player does anything else.
     void clearHintMessage() { hintMessage_.clear(); }
     void setGenerating(bool generating);
-    Difficulty selectedDifficulty() const { return difficulty_; }
+    Difficulty selectedDifficulty() const;
     void focusBoard();
     void setDisplayOptions(const DisplayOptions& options) { board_->setDisplayOptions(options); }
     void setTimerVisible(bool visible);
@@ -46,9 +48,9 @@ public:
 
 private:
     void buildControls();
-    FlatButton* addButton(const wxString& label, const wxString& tip, FlatButton::Kind kind,
-                          std::string icon = {});
-    void chooseDifficulty();
+    // Redraws the icons and digit labels in the current palette's colours.
+    void applyButtonColours();
+    void updateDigitLabels();
     void sendMenuCommand(int id);
     void notifyChanged();
     void onSize(wxSizeEvent& event);
@@ -60,29 +62,27 @@ private:
     wxBoxSizer* body_ = nullptr;
     wxBoxSizer* controls_ = nullptr;
     wxBoxSizer* top_ = nullptr;
-    wxBoxSizer* tools_ = nullptr;  // two rows of actions beside the board, one row below it
     wxGridSizer* pad_ = nullptr;
     bool wide_ = true;
-    Difficulty difficulty_ = Difficulty::Easy;
-    std::vector<FlatButton*> buttons_;
-    FlatButton* difficultyButton_ = nullptr;
-    FlatButton* newGameButton_ = nullptr;
+    wxChoice* difficultyChoice_ = nullptr;
+    wxButton* newGameButton_ = nullptr;
+    wxBitmapButton* statsButton_ = nullptr;
+    wxBitmapButton* settingsButton_ = nullptr;
     wxStaticText* timeLabel_ = nullptr;
     wxStaticText* countersLabel_ = nullptr;
     wxStaticText* statusLabel_ = nullptr;
     wxStaticText* noteLabel_ = nullptr;  // the shown hint, or what notes mode does
-    FlatButton* hintButton_ = nullptr;
-    FlatButton* revealButton_ = nullptr;
-    FlatButton* fillNotesButton_ = nullptr;
+    wxButton* hintButton_ = nullptr;
+    wxButton* revealButton_ = nullptr;
+    wxButton* fillNotesButton_ = nullptr;
     wxString hintMessage_;
-    std::array<FlatButton*, 9> digitButtons_{};
-    FlatButton* notesButton_ = nullptr;
-    FlatButton* eraseButton_ = nullptr;
-    FlatButton* undoButton_ = nullptr;
-    FlatButton* redoButton_ = nullptr;
-    FlatButton* pauseButton_ = nullptr;
-    wxColour background_;
-    wxColour mutedText_;
+    std::array<wxButton*, 9> digitButtons_{};
+    wxToggleButton* notesButton_ = nullptr;
+    wxButton* eraseButton_ = nullptr;
+    wxButton* undoButton_ = nullptr;
+    wxButton* redoButton_ = nullptr;
+    wxBitmapButton* pauseButton_ = nullptr;
+    Palette palette_ = lightPalette();
     bool generating_ = false;
 };
 
