@@ -128,6 +128,10 @@ bool GameController::resume() {
     return true;
 }
 
+bool GameController::togglePause() {
+    return game_ && game_->status == GameStatus::Paused ? resume() : pause();
+}
+
 bool GameController::selectCell(int cell) {
     if (!game_ || !isValidCell(cell)) {
         return false;
@@ -341,16 +345,20 @@ GameController::HintResult GameController::requestHint() {
     return HintResult::Applied;
 }
 
-bool GameController::revealSelected() {
+bool GameController::canReveal() const {
     if (!isActive() || !game_->selected) {
         return false;
     }
     const int cell = *game_->selected;
-    const int answer = game_->solution.at(cell);
-    if (isClue(cell) || valueAt(cell) == answer) {
+    return !isClue(cell) && valueAt(cell) != game_->solution.at(cell);
+}
+
+bool GameController::revealSelected() {
+    if (!canReveal()) {
         return false;
     }
-    enterValue(cell, answer);
+    const int cell = *game_->selected;
+    enterValue(cell, game_->solution.at(cell));
     ++game_->hints;
     return true;
 }

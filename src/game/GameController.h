@@ -55,6 +55,7 @@ public:
     bool loadGame(GameState state);
     bool pause();
     bool resume();
+    bool togglePause();  // resumes a paused game, else pauses
 
     // --- Selection (allowed in any state while a game exists) ---
     bool selectCell(int cell);
@@ -99,9 +100,10 @@ public:
     // never produce a misleading hint.
     HintResult requestHint();
     const std::optional<Deduction>& activeHint() const { return hint_; }
-    // Enters the stored solution digit in the selected cell (counts one hint, never a mistake). False for
-    // clues, no selection, or a cell that is already correct.
+    // Enters the stored solution digit in the selected cell (counts one hint, never a mistake). False, as
+    // canReveal() says, for clues, no selection, a cell that is already correct, or a non-Active game.
     bool revealSelected();
+    bool canReveal() const;
     // Fills every empty cell's notes with its computed candidates, less those ruled out by applied hints, as
     // one undo step. False, adding no step, if the notes already hold exactly that.
     bool fillCandidates();

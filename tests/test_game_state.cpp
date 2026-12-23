@@ -888,3 +888,23 @@ TEST_CASE("filling notes that are already filled changes nothing", "[game][notes
     REQUIRE_FALSE(f.game.fillCandidates());
     REQUIRE(f.game.activeHint().has_value());
 }
+
+TEST_CASE("pause toggles and reveal is offered only where it would change something", "[game]") {
+    Fixture f;
+    REQUIRE_FALSE(f.game.canReveal());  // nothing selected
+    REQUIRE(f.game.selectCell(kClue));
+    REQUIRE_FALSE(f.game.canReveal());
+    REQUIRE(f.game.selectCell(kCell));
+    REQUIRE(f.game.canReveal());
+    REQUIRE(f.game.enterValue(kCell, f.wrongFor(kCell)));
+    REQUIRE(f.game.canReveal());
+
+    REQUIRE(f.game.togglePause());
+    REQUIRE(f.state().status == GameStatus::Paused);
+    REQUIRE_FALSE(f.game.canReveal());
+    REQUIRE(f.game.togglePause());
+    REQUIRE(f.state().status == GameStatus::Active);
+
+    REQUIRE(f.game.revealSelected());
+    REQUIRE_FALSE(f.game.canReveal());
+}

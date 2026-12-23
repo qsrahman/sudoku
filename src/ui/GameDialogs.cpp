@@ -1,13 +1,12 @@
 #include "ui/GameDialogs.h"
 
-#include <string>
-
 #include <wx/button.h>
 #include <wx/dialog.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
 #include "game/TimeFormat.h"
+#include "ui/DifficultyLabels.h"
 
 namespace sudoku::ui {
 
@@ -39,7 +38,7 @@ int runSummaryDialog(wxWindow* parent, const wxString& title, const wxString& he
         facts->Add(new wxStaticText(&dialog, wxID_ANY, name));
         facts->Add(new wxStaticText(&dialog, wxID_ANY, value));
     };
-    addFact("Difficulty", wxString::FromUTF8(std::string(difficultyName(state.difficulty))));
+    addFact("Difficulty", difficultyLabel(state.difficulty));
     addFact("Time", wxString::FromUTF8(formatElapsed(elapsed)));
     addFact("Mistakes", wxString::Format("%d", state.mistakes));
     addFact("Hints used", wxString::Format("%d", state.hints));

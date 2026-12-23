@@ -1,13 +1,13 @@
 #include "ui/SettingsDialog.h"
 
-#include <string>
-
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/dialog.h>
 #include <wx/sizer.h>
 #include <wx/spinctrl.h>
 #include <wx/stattext.h>
+
+#include "ui/DifficultyLabels.h"
 
 namespace sudoku::ui {
 
@@ -28,9 +28,7 @@ bool showSettingsDialog(wxWindow* parent, Settings& settings) {
 
     grid->Add(new wxStaticText(&dialog, wxID_ANY, "Default difficulty"), wxSizerFlags().CenterVertical());
     auto* difficulty = new wxChoice(&dialog, wxID_ANY);
-    for (int d = 0; d < kDifficultyCount; ++d) {
-        difficulty->Append(wxString::FromUTF8(std::string(difficultyName(static_cast<Difficulty>(d)))));
-    }
+    difficulty->Append(difficultyLabels());
     difficulty->SetSelection(static_cast<int>(settings.defaultDifficulty));
     grid->Add(difficulty);
 

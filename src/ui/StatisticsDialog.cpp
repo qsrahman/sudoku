@@ -1,7 +1,5 @@
 #include "ui/StatisticsDialog.h"
 
-#include <string>
-
 #include <wx/button.h>
 #include <wx/dialog.h>
 #include <wx/msgdlg.h>
@@ -9,6 +7,7 @@
 #include <wx/stattext.h>
 
 #include "game/TimeFormat.h"
+#include "ui/DifficultyLabels.h"
 
 namespace sudoku::ui {
 
@@ -44,8 +43,7 @@ bool showStatisticsDialog(wxWindow* parent, const Statistics& stats) {
     }
     for (int d = 0; d < kDifficultyCount; ++d) {
         const DifficultyStats& level = stats.byDifficulty[static_cast<std::size_t>(d)];
-        table->Add(new wxStaticText(&dialog, wxID_ANY,
-                                    wxString::FromUTF8(std::string(difficultyName(static_cast<Difficulty>(d))))));
+        table->Add(new wxStaticText(&dialog, wxID_ANY, difficultyLabel(static_cast<Difficulty>(d))));
         table->Add(new wxStaticText(&dialog, wxID_ANY, wxString::Format("%d", level.played)));
         table->Add(new wxStaticText(&dialog, wxID_ANY, wxString::Format("%d", level.completed)));
         table->Add(new wxStaticText(&dialog, wxID_ANY, timeText(level.bestTime)));

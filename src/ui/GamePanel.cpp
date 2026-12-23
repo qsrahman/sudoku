@@ -1,6 +1,5 @@
 #include "ui/GamePanel.h"
 
-#include <optional>
 #include <string>
 
 #include <wx/bmpbndl.h>
@@ -12,6 +11,7 @@
 #include <wx/tglbtn.h>
 
 #include "game/TimeFormat.h"
+#include "ui/DifficultyLabels.h"
 #include "ui/GameEvents.h"
 
 namespace sudoku::ui {
@@ -108,9 +108,7 @@ void GamePanel::buildControls() {
     // Difficulty of the next game, statistics and settings.
     top_ = new wxBoxSizer(wxHORIZONTAL);
     difficultyChoice_ = new wxChoice(this, wxID_ANY);
-    for (int d = 0; d < kDifficultyCount; ++d) {
-        difficultyChoice_->Append(text(std::string(difficultyName(static_cast<Difficulty>(d)))));
-    }
+    difficultyChoice_->Append(difficultyLabels());
     difficultyChoice_->SetSelection(0);
     difficultyChoice_->SetToolTip("Difficulty of the next game");
     top_->Add(difficultyChoice_, wxSizerFlags().CenterVertical());
@@ -140,13 +138,7 @@ void GamePanel::buildControls() {
     info->Add(statusLabel_);
     clock->Add(info, wxSizerFlags(1).CenterVertical());
     pauseButton_ = iconButton("Pause or resume the game");
-    act(pauseButton_, [this] {
-        if (controller_.game() && controller_.game()->status == GameStatus::Paused) {
-            controller_.resume();
-        } else {
-            controller_.pause();
-        }
-    }, wxEVT_BUTTON);
+    act(pauseButton_, [this] { controller_.togglePause(); }, wxEVT_BUTTON);
     clock->Add(pauseButton_, wxSizerFlags().CenterVertical());
     controls_->Add(clock, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
@@ -395,9 +387,7 @@ void GamePanel::updateFromGame() {
     pauseButton_->SetToolTip(paused ? "Resume the game" : "Pause the game");
     hintButton_->Enable(active);
     hintButton_->SetLabel(controller_.activeHint() ? "Apply" : "Hint");
-    const std::optional<int>& selected = game ? game->selected : std::optional<int>{};
-    revealButton_->Enable(active && selected && !controller_.isClue(*selected) &&
-                          (controller_.valueAt(*selected) == 0 || controller_.isIncorrect(*selected)));
+    revealButton_->Enable(controller_.canReveal());
     fillNotesButton_->Enable(active);
 
     // Nothing about cells while the board is hidden or finished.

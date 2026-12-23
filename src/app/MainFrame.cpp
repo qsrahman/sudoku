@@ -127,11 +127,7 @@ void MainFrame::bindMenuHandlers() {
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { restartGame(); }, ID_RESTART);
     Bind(wxEVT_MENU,
          [this](wxCommandEvent&) {
-             if (controller_.game() && controller_.game()->status == GameStatus::Paused) {
-                 controller_.resume();
-             } else {
-                 controller_.pause();
-             }
+             controller_.togglePause();
              syncUi();
          },
          ID_PAUSE);
@@ -180,18 +176,10 @@ void MainFrame::bindMenuHandlers() {
     enableWhen(ID_PAUSE, [status] {
         return status() == GameStatus::Active || status() == GameStatus::Paused;
     });
-    enableWhen(ID_NOTES, [status] { return status() == GameStatus::Active; });
     enableWhen(ID_ERASE, [status] { return status() == GameStatus::Active; });
     enableWhen(ID_HINT, [status] { return status() == GameStatus::Active; });
     enableWhen(ID_FILL_NOTES, [status] { return status() == GameStatus::Active; });
-    enableWhen(ID_REVEAL, [this] {
-        const auto& game = controller_.game();
-        if (!game || game->status != GameStatus::Active || !game->selected) {
-            return false;
-        }
-        const int cell = *game->selected;
-        return !controller_.isClue(cell) && (controller_.valueAt(cell) == 0 || controller_.isIncorrect(cell));
-    });
+    enableWhen(ID_REVEAL, [this] { return controller_.canReveal(); });
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
              event.Check(controller_.notesMode());
