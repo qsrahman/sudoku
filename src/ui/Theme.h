@@ -28,6 +28,7 @@ struct Palette {
     wxColour controlText;  // icons
     wxColour mutedText;    // captions
     wxColour accent;       // digits
+    wxColour dimmedDigit;  // a number-pad digit that is finished or not playable here
 };
 
 inline Palette lightPalette() {
@@ -52,6 +53,7 @@ inline Palette lightPalette() {
     p.controlText = wxColour(48, 54, 69);
     p.mutedText = wxColour(91, 99, 117);
     p.accent = wxColour(36, 86, 201);
+    p.dimmedDigit = wxColour(154, 160, 174);
     return p;
 }
 
@@ -77,6 +79,7 @@ inline Palette darkPalette() {
     p.controlText = wxColour(223, 227, 238);
     p.mutedText = wxColour(154, 163, 184);
     p.accent = wxColour(141, 180, 255);
+    p.dimmedDigit = wxColour(112, 119, 138);
     return p;
 }
 

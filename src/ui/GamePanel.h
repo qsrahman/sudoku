@@ -79,6 +79,7 @@ private:
     wxString hintMessage_;
     std::array<wxButton*, 9> digitButtons_{};
     wxToggleButton* notesButton_ = nullptr;
+    wxToggleButton* lockButton_ = nullptr;
     wxButton* eraseButton_ = nullptr;
     wxButton* undoButton_ = nullptr;
     wxButton* redoButton_ = nullptr;

@@ -17,7 +17,7 @@ public:
     MainFrame();
 
 private:
-    enum MenuId { ID_RESTART = wxID_HIGHEST + 1, ID_PAUSE, ID_NOTES, ID_ERASE, ID_HINT, ID_REVEAL, ID_FILL_NOTES };
+    enum MenuId { ID_RESTART = wxID_HIGHEST + 1, ID_PAUSE, ID_NOTES, ID_ERASE, ID_HINT, ID_REVEAL, ID_FILL_NOTES, ID_DIGIT_LOCK };
     enum TimerId { ID_CLOCK_TIMER = wxID_HIGHEST + 50, ID_AUTOSAVE_TIMER };
 
     void buildMenus();

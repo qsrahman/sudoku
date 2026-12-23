@@ -148,7 +148,7 @@ void GamePanel::buildControls() {
         auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d\n", digit));
         button->SetToolTip(wxString::Format("Enter %d (or add it as a note in notes mode)", digit));
         button->SetMinSize(FromDIP(wxSize(36, 52)));
-        act(button, [this, digit] { controller_.inputDigit(digit); }, wxEVT_BUTTON);
+        act(button, [this, digit] { controller_.pressDigit(digit); }, wxEVT_BUTTON);
         digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
         pad_->Add(button, wxSizerFlags().Expand());
     }
@@ -158,7 +158,11 @@ void GamePanel::buildControls() {
     // Actions.
     auto* tools = new wxBoxSizer(wxVERTICAL);
     auto* primary = new wxGridSizer(1, 4, 0, gap);
-    auto* secondary = new wxGridSizer(1, 3, 0, gap);
+    // Columns as wide as their labels need: "Fill notes" does not fit an equal share.
+    auto* secondary = new wxFlexGridSizer(1, 4, 0, gap);
+    for (std::size_t column = 0; column < 4; ++column) {
+        secondary->AddGrowableCol(column);
+    }
     const auto add = [this](wxGridSizer* row, auto* button, const wxString& tip) {
         button->SetToolTip(tip);
         button->SetMinSize(FromDIP(wxSize(44, -1)));
@@ -172,12 +176,21 @@ void GamePanel::buildControls() {
                        "Notes mode (N): digits add or remove pencil marks");
     hintButton_ = add(primary, new wxButton(this, wxID_ANY, "Hint"),
                       "Show the next logical step (H); press again to apply it");
-    redoButton_ = add(secondary, new wxButton(this, wxID_ANY, "Redo"), "Redo the change you undid");
-    fillNotesButton_ = add(secondary, new wxButton(this, wxID_ANY, "Fill notes"),
-                           "Fill every empty cell's notes with its possible digits");
-    revealButton_ = add(secondary, new wxButton(this, wxID_ANY, "Reveal"),
-                        "Fill the selected cell with its solution digit");
+    const auto addNarrow = [this, secondary](auto* button, const wxString& tip, int width = 56) {
+        button->SetToolTip(tip);
+        button->SetMinSize(FromDIP(wxSize(width, -1)));
+        secondary->Add(button, wxSizerFlags().Expand());
+        return button;
+    };
+    redoButton_ = addNarrow(new wxButton(this, wxID_ANY, "Redo"), "Redo the change you undid");
+    fillNotesButton_ = addNarrow(new wxButton(this, wxID_ANY, "Fill notes"),
+                                 "Fill every empty cell's notes with its possible digits", 84);
+    revealButton_ = addNarrow(new wxButton(this, wxID_ANY, "Reveal"),
+                              "Fill the selected cell with its solution digit");
+    lockButton_ = addNarrow(new wxToggleButton(this, wxID_ANY, "Lock"),
+                            "Lock a digit (L): pick it, then click cells to enter it");
     act(undoButton_, [this] { controller_.undo(); }, wxEVT_BUTTON);
+    act(lockButton_, [this] { controller_.toggleDigitLock(); }, wxEVT_TOGGLEBUTTON);
     act(eraseButton_, [this] { controller_.eraseSelected(); }, wxEVT_BUTTON);
     act(notesButton_, [this] { controller_.toggleNotesMode(); }, wxEVT_TOGGLEBUTTON);
     act(redoButton_, [this] { controller_.redo(); }, wxEVT_BUTTON);
@@ -194,7 +207,7 @@ void GamePanel::buildControls() {
         focusBoard();
     });
     tools->Add(primary, wxSizerFlags(4).Expand());
-    tools->Add(secondary, wxSizerFlags(3).Expand().Border(wxTOP, gap));
+    tools->Add(secondary, wxSizerFlags(4).Expand().Border(wxTOP, gap));
     controls_->Add(tools, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
 
     newGameButton_ = new wxButton(this, wxID_ANY, "New game");
@@ -235,17 +248,28 @@ void GamePanel::updateNotesIcon() {
 }
 
 void GamePanel::updateDigitLabels() {
+    const CandidateMask playable = controller_.playableDigits();
     for (int digit = 1; digit <= 9; ++digit) {
         wxButton* button = digitButtons_[static_cast<std::size_t>(digit - 1)];
+        const int left = controller_.game() ? controller_.remaining(digit) : 9;
+        const bool locked = controller_.lockedDigit() == digit;
+        // Dimmed, but still usable: all nine are placed, or the selected cell's units already hold it.
+        const bool dimmed = left == 0 || (!controller_.digitLock() && (playable & digitMask(digit)) == 0);
         // A disabled button greys its own text, but not a colour given in the markup.
         const wxString colour =
             button->IsThisEnabled()
-                ? " foreground='" + palette_.accent.GetAsString(wxC2S_HTML_SYNTAX) + "'"
+                ? " foreground='" +
+                      (dimmed ? palette_.dimmedDigit : palette_.accent).GetAsString(wxC2S_HTML_SYNTAX) + "'"
                 : wxString();
         // Below the board a key is too narrow for more than the count.
-        button->SetLabelMarkup(wxString::Format(
-            "<span size='x-large'%s>%d</span>\n<span size='small'>%d%s</span>", colour, digit,
-            controller_.game() ? controller_.remaining(digit) : 9, wide_ ? " left" : ""));
+        wxString caption = left == 0 ? wxString::FromUTF8("\xE2\x9C\x93")
+                                     : wxString::Format("%d%s", left, wide_ ? " left" : "");
+        if (locked && left > 0) {  // the underline still marks a finished digit as locked
+            caption = wide_ ? wxString("locked") : wxString::FromUTF8("\xE2\x97\x8F");
+        }
+        button->SetLabelMarkup(wxString::Format("<span size='x-large'%s>%s%d%s</span>\n<span size='small'>%s</span>",
+                                                colour, locked ? "<u>" : "", digit, locked ? "</u>" : "",
+                                                caption));
     }
 }
 
@@ -379,6 +403,8 @@ void GamePanel::updateFromGame() {
     const bool notes = active && controller_.notesMode();
     notesButton_->SetValue(notes);
     updateNotesIcon();
+    lockButton_->Enable(active);
+    lockButton_->SetValue(active && controller_.digitLock());
     eraseButton_->Enable(active);
     undoButton_->Enable(controller_.canUndo());
     redoButton_->Enable(controller_.canRedo());
@@ -396,6 +422,10 @@ void GamePanel::updateFromGame() {
         note = hintMessage_;
         if (const auto& hint = controller_.activeHint()) {
             note = text(std::string(techniqueName(hint->technique)) + ": " + describe(*hint));
+        } else if (note.empty() && controller_.digitLock()) {
+            note = wxString::FromUTF8(controller_.notesMode()
+                                          ? "Digit lock and notes on \xC2\xB7 pick a digit, then click cells"
+                                          : "Digit lock on \xC2\xB7 pick a digit, then click cells (L)");
         } else if (note.empty() && controller_.notesMode()) {
             note = wxString::FromUTF8("Notes on \xC2\xB7 digits add pencil marks (N)");
         }
@@ -426,7 +456,7 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
     }
 
     if (digit != 0) {
-        controller_.inputDigit(digit);
+        controller_.pressDigit(digit);
     } else if (key == WXK_UP) {
         controller_.moveSelection(-1, 0);
     } else if (key == WXK_DOWN) {
@@ -442,9 +472,14 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
         return true;
     } else if (key == 'N') {  // wx reports letters as upper case
         controller_.toggleNotesMode();
+    } else if (key == 'L') {
+        controller_.toggleDigitLock();
     } else if ((key == WXK_SPACE || key == WXK_RETURN) && focus == board_ &&
                controller_.game()->status == GameStatus::Paused) {
         controller_.resume();
+    } else if ((key == WXK_SPACE || key == WXK_RETURN) && focus == board_ && controller_.lockedDigit() != 0 &&
+               controller_.game()->selected) {
+        controller_.activateCell(*controller_.game()->selected);
     } else {
         return false;
     }

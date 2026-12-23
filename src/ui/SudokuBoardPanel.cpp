@@ -99,7 +99,7 @@ void SudokuBoardPanel::onLeftDown(wxMouseEvent& event) {
         return;
     }
     const int cell = cellAt(event.GetPosition());
-    if (cell >= 0 && controller_.selectCell(cell)) {
+    if (cell >= 0 && controller_.activateCell(cell)) {
         notifyChanged();
     }
 }
@@ -170,14 +170,26 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
     }
 
     const std::optional<int> selected = game->selected;
-    const int selectedValue = selected ? controller_.valueAt(*selected) : 0;
+    const int focusDigit = controller_.highlightedDigit();
     auto conflicts = options_.showConflicts ? controller_.conflicts() : std::bitset<kCellCount>{};
 
-    const auto isRelatedToSelection = [&](int cell) {
-        return selected && cell != *selected &&
-               (rowOf(cell) == rowOf(*selected) || colOf(cell) == colOf(*selected) ||
-                boxOf(cell) == boxOf(*selected));
+    // Shaded cells: where the highlighted digit cannot go (the rows, columns and boxes already holding it),
+    // or, with no digit to highlight, the selected cell's row, column and box.
+    std::bitset<kCellCount> shaded;
+    const auto shadePeers = [&](int cell) {
+        for (const int peer : peersOf(cell)) {
+            shaded.set(static_cast<std::size_t>(peer));
+        }
     };
+    if (focusDigit != 0) {
+        for (int cell = 0; cell < kCellCount; ++cell) {
+            if (controller_.valueAt(cell) == focusDigit) {
+                shadePeers(cell);
+            }
+        }
+    } else if (selected) {
+        shadePeers(*selected);
+    }
     // Cells of a shown hint: the pattern cells get a solid border, cells that lose candidates a dashed one.
     std::bitset<kCellCount> hintPattern;
     std::bitset<kCellCount> hintEliminated;
@@ -215,9 +227,9 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         } else if (hintPattern.test(static_cast<std::size_t>(cell)) ||
                    hintEliminated.test(static_cast<std::size_t>(cell))) {
             fill = palette_.hintFill;
-        } else if (selectedValue != 0 && value == selectedValue) {
+        } else if (focusDigit != 0 && value == focusDigit) {
             fill = palette_.matchFill;
-        } else if (isRelatedToSelection(cell)) {
+        } else if (shaded.test(static_cast<std::size_t>(cell))) {
             fill = palette_.peerFill;
         }
         if (fill != palette_.boardBackground) {
@@ -261,12 +273,20 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
             gc.SetFont(clue ? clueFont : entryFont, colour);
             drawCentered(gc, wxString::Format("%d", value), x, y, g.cell, g.cell);
         } else if (!preview && game->notes[static_cast<std::size_t>(cell)] != 0) {
-            gc.SetFont(noteFont, palette_.notesText);
             const double sub = g.cell / 3;
             for (int digit = 1; digit <= 9; ++digit) {
                 if ((game->notes[static_cast<std::size_t>(cell)] & digitMask(digit)) != 0) {
-                    drawCentered(gc, wxString::Format("%d", digit), x + ((digit - 1) % 3) * sub,
-                                 y + ((digit - 1) / 3) * sub, sub, sub);
+                    const double noteX = x + ((digit - 1) % 3) * sub;
+                    const double noteY = y + ((digit - 1) / 3) * sub;
+                    const bool match = digit == focusDigit;
+                    if (match) {  // a filled tile and bold type, so it stands out by more than colour
+                        gc.SetPen(wxNullGraphicsPen);
+                        gc.SetBrush(gc.CreateBrush(wxBrush(palette_.selectionBorder)));
+                        gc.DrawRoundedRectangle(noteX + 1, noteY + 1, sub - 2, sub - 2, FromDIP(3));
+                    }
+                    gc.SetFont(match ? markFont : noteFont,
+                               match ? palette_.boardBackground : palette_.notesText);
+                    drawCentered(gc, wxString::Format("%d", digit), noteX, noteY, sub, sub);
                 }
             }
         }

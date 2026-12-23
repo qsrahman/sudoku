@@ -109,6 +109,7 @@ void MainFrame::buildMenus() {
     edit->Append(ID_FILL_NOTES, "Fill Notes");
     edit->AppendSeparator();
     edit->AppendCheckItem(ID_NOTES, "Notes Mode (N)");
+    edit->AppendCheckItem(ID_DIGIT_LOCK, "Digit Lock (L)");
     edit->Append(ID_ERASE, "Erase Cell");
 
     auto* help = new wxMenu;
@@ -156,6 +157,12 @@ void MainFrame::bindMenuHandlers() {
              syncUi();
          },
          ID_ERASE);
+    Bind(wxEVT_MENU,
+         [this](wxCommandEvent&) {
+             controller_.toggleDigitLock();
+             syncUi();
+         },
+         ID_DIGIT_LOCK);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { onAbout(); }, wxID_ABOUT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { openSettings(); }, wxID_PREFERENCES);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showStatistics(); }, ui::ID_SHOW_STATISTICS);
@@ -186,6 +193,12 @@ void MainFrame::bindMenuHandlers() {
              event.Enable(controller_.game() && controller_.game()->status == GameStatus::Active);
          },
          ID_NOTES);
+    Bind(wxEVT_UPDATE_UI,
+         [this](wxUpdateUIEvent& event) {
+             event.Check(controller_.digitLock());
+             event.Enable(controller_.game() && controller_.game()->status == GameStatus::Active);
+         },
+         ID_DIGIT_LOCK);
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
              const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;

@@ -85,6 +85,7 @@ void GameController::clearHistory() {
     eliminated_ = {};
     undo_.clear();
     redo_.clear();
+    lockedDigit_ = 0;
 }
 
 void GameController::resetProgress() {
@@ -250,6 +251,41 @@ bool GameController::inputDigit(int digit) {
         return false;
     }
     return notesMode_ ? toggleNote(*game_->selected, digit) : enterValue(*game_->selected, digit);
+}
+
+bool GameController::pressDigit(int digit) {
+    if (!digitLock_) {
+        return inputDigit(digit);
+    }
+    if (!isActive() || !isValidDigit(digit)) {
+        return false;
+    }
+    lockedDigit_ = lockedDigit_ == digit ? 0 : digit;
+    return true;
+}
+
+bool GameController::activateCell(int cell) {
+    if (!selectCell(cell)) {
+        return false;
+    }
+    if (lockedDigit_ != 0) {
+        inputDigit(lockedDigit_);  // refuses clues and non-Active games itself
+    }
+    return true;
+}
+
+int GameController::highlightedDigit() const {
+    if (lockedDigit_ != 0) {
+        return lockedDigit_;
+    }
+    return game_ && game_->selected ? valueAt(*game_->selected) : 0;
+}
+
+CandidateMask GameController::playableDigits() const {
+    if (!game_ || !game_->selected || valueAt(*game_->selected) != 0) {
+        return kAllCandidates;
+    }
+    return candidates(currentBoard(), *game_->selected);
 }
 
 bool GameController::eraseSelected() {

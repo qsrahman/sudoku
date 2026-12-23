@@ -79,6 +79,22 @@ public:
     void toggleNotesMode() { notesMode_ = !notesMode_; }
     bool notesMode() const { return notesMode_; }
 
+
+    // --- Digit-first input ---
+    // While the digit lock is on, a digit is picked first and then applied to each cell activated. Like notes
+    // mode it is not part of the saved game; the picked digit is forgotten when the game is replaced.
+    void toggleDigitLock() {
+        digitLock_ = !digitLock_;
+        lockedDigit_ = 0;
+    }
+    bool digitLock() const { return digitLock_; }
+    int lockedDigit() const { return lockedDigit_; }  // 0 = none
+    // A digit key or number-pad press: picks (or, if already picked, drops) the digit while the lock is on,
+    // else inputDigit().
+    bool pressDigit(int digit);
+    // A click on a cell (or Space/Enter): selects it, and applies the picked digit if there is one.
+    bool activateCell(int cell);
+
     bool undo();
     bool redo();
     bool canUndo() const;
@@ -121,6 +137,10 @@ public:
     bool isClue(int cell) const;
     // The displayed value: the clue, else the player's value, else 0.
     int valueAt(int cell) const;
+    // The digit to emphasise: the picked one, else the selected cell's value, else 0.
+    int highlightedDigit() const;
+    // Digits not already in the selected cell's row, column or box, if it is an empty cell; otherwise all.
+    CandidateMask playableDigits() const;
     // Clues plus player values as a board.
     Board currentBoard() const;
     // A player value that differs from the solution.
@@ -143,7 +163,7 @@ private:
     void stopClock();
     void finish(GameStatus status);
     void resetProgress();
-    void clearHistory();  // forgets undo/redo and everything about hints
+    void clearHistory();  // forgets undo/redo, everything about hints and the picked digit
 
     Board hintBoard() const;
 
@@ -156,6 +176,8 @@ private:
     std::array<CandidateMask, kCellCount> eliminated_{};
     std::optional<GameState> game_;
     bool notesMode_ = false;
+    bool digitLock_ = false;
+    int lockedDigit_ = 0;
     bool running_ = false;
     std::chrono::steady_clock::time_point runningSince_;
     std::deque<EditSnapshot> undo_;

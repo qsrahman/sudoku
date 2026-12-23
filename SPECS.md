@@ -163,8 +163,9 @@ The default new-game difficulty should be Easy unless changed in settings.
 - Click a cell to select it.
 - Use the arrow keys to move the selection.
 - Selection must remain within the 9×9 board.
-- Selecting a cell highlights its row, column, and 3×3 box.
-- If the selected cell contains a number, highlight matching occurrences on the board.
+- The highlighted digit is the locked digit (§7.3) if one is picked, else the value of the selected cell.
+- With a highlighted digit: highlight every occurrence of it and every matching pencil mark, and shade the rows, columns and 3×3 boxes that already contain it, so the unshaded empty cells are where it can still go.
+- With no highlighted digit: selecting a cell highlights its row, column, and 3×3 box.
 - Original clues must be visibly distinguishable from player-entered values.
 - The selected cell must remain visually clear when related-cell and matching-number highlighting are active.
 
@@ -172,6 +173,8 @@ The default new-game difficulty should be Easy unless changed in settings.
 
 - Keys `1` through `9` enter the corresponding digit in the selected editable cell.
 - The on-screen number pad provides the same action.
+- **Digit lock** (optional, off at launch) reverses the order: a digit key or pad press picks a digit (the same one again drops it), and clicking a cell, or pressing Space or Enter on the board, then enters it there, with the same rules as typing it (notes mode, replacing, erasing, mistakes). A clue is only selected. Arrow keys move without entering. The lock is not saved, and the picked digit is forgotten when the game is replaced.
+- The number pad dims a digit with no places left and shows a tick. With the lock off and an empty cell selected, it also dims the digits already in that cell's row, column or box. Dimmed keys stay usable.
 - Backspace and Delete clear the selected editable cell: a player value is erased; if the cell is empty, its notes are cleared.
 - Original clues cannot be overwritten or erased.
 - Entering a final value clears pencil marks from that cell.
@@ -275,7 +278,7 @@ Use a `wxFrame` as the application window and wxSizer-based layout management.
 The main game screen contains two logical areas; the window title carries the application's identity.
 
 1. **Board area:** The 9×9 Sudoku board, given the greatest visual priority.
-2. **Control column:** From the top: difficulty, statistics and settings; timer, mistake/hint counters and pause; the number pad, each digit showing how many places are left (counted from everything on the board, so it never reveals which entries are correct); undo, erase, notes and hint; redo, fill notes and reveal; new game; and the shown hint.
+2. **Control column:** From the top: difficulty, statistics and settings; timer, mistake/hint counters and pause; the number pad, each digit showing how many places are left (counted from everything on the board, so it never reveals which entries are correct); undo, erase, notes and hint; redo, fill notes, reveal and digit lock; new game; and the shown hint.
 
 When the controls move below the board, new game joins the difficulty row, the number pad becomes one row, and each digit shows the count alone.
 
@@ -316,6 +319,7 @@ The main screen must expose:
 - Hint count
 - Number pad (1–9)
 - Notes toggle
+- Digit lock toggle
 - Erase
 - Undo
 - Redo
@@ -364,12 +368,14 @@ Switching themes must update the active window without restarting the applicatio
 | Arrow keys | Move selected cell |
 | `Backspace` / `Delete` | Clear selected editable cell |
 | `N` | Toggle notes mode |
+| `L` | Toggle digit lock |
+| `Space` / `Enter` | On the board: enter the locked digit, or resume a paused game |
 | `Ctrl+Z` / `Cmd+Z` | Undo |
 | `Ctrl+Y` / `Cmd+Shift+Z` | Redo, using platform-appropriate convention |
 | `H` | Request hint |
 | `Escape` | Close a modal dialog or return from a transient interaction |
 
-The application has a menu bar. The Game menu holds New Game, Restart, Pause/Resume and Statistics; the Edit menu holds Undo, Redo, Hint and Notes; the Help menu holds About. On macOS the application menu holds About, Settings and Quit. Menu commands use native Cmd/Ctrl accelerators. The header buttons remain for mouse users.
+The application has a menu bar. The Game menu holds New Game, Restart, Pause/Resume and Statistics; the Edit menu holds Undo, Redo, Hint, Notes and Digit Lock; the Help menu holds About. On macOS the application menu holds About, Settings and Quit. Menu commands use native Cmd/Ctrl accelerators. The header buttons remain for mouse users.
 
 Shortcuts must not intercept normal text entry inside dialogs or settings controls. Use wxWidgets accelerators/menu commands where appropriate and handle board-specific keys only when gameplay has focus.
 
