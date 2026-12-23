@@ -362,7 +362,7 @@ TEST_CASE("every deduction is consistent with the unique solution", "[difficulty
     for (const Board& puzzle : puzzles) {
         const auto solution = solve(puzzle);
         REQUIRE(solution.has_value());
-        REQUIRE(hasUniqueSolution(puzzle));
+        REQUIRE(solveUnique(puzzle).has_value());
 
         CandidateGrid grid = CandidateGrid::fromBoard(puzzle);
         while (!grid.solved()) {
@@ -387,4 +387,13 @@ TEST_CASE("every deduction is consistent with the unique solution", "[difficulty
         INFO("technique not exercised: " << techniqueName(static_cast<Technique>(t)));
         REQUIRE(seen[static_cast<std::size_t>(t)]);
     }
+}
+
+TEST_CASE("difficulty names convert both ways", "[difficulty]") {
+    for (int d = 0; d < kDifficultyCount; ++d) {
+        const auto difficulty = static_cast<Difficulty>(d);
+        REQUIRE(difficultyFromName(difficultyName(difficulty)) == difficulty);
+    }
+    REQUIRE_FALSE(difficultyFromName("easy").has_value());
+    REQUIRE_FALSE(difficultyFromName("").has_value());
 }

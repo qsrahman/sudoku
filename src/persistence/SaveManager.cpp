@@ -12,15 +12,6 @@ namespace {
 using nlohmann::json;
 constexpr int kSaveVersion = 1;
 
-std::optional<Difficulty> difficultyFromName(const std::string& name) {
-    for (int d = 0; d < kDifficultyCount; ++d) {
-        if (difficultyName(static_cast<Difficulty>(d)) == name) {
-            return static_cast<Difficulty>(d);
-        }
-    }
-    return std::nullopt;
-}
-
 template <typename T, std::size_t N>
 std::optional<std::array<T, N>> arrayFromJson(const json& value) {
     if (!value.is_array() || value.size() != N) {

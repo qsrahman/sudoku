@@ -35,11 +35,7 @@ StoredSettings SettingsManager::load() const {
 
     Settings& s = stored.settings;
     if (const auto it = doc.find("defaultDifficulty"); it != doc.end() && it->is_string()) {
-        for (int d = 0; d < kDifficultyCount; ++d) {
-            if (difficultyName(static_cast<Difficulty>(d)) == it->get<std::string>()) {
-                s.defaultDifficulty = static_cast<Difficulty>(d);
-            }
-        }
+        s.defaultDifficulty = difficultyFromName(it->get<std::string>()).value_or(s.defaultDifficulty);
     }
     if (const auto it = doc.find("theme"); it != doc.end() && it->is_string()) {
         const std::string name = it->get<std::string>();

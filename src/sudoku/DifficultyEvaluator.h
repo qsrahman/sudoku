@@ -15,6 +15,8 @@ enum class Difficulty { Easy, Medium, Hard, Expert, Master };
 inline constexpr int kDifficultyCount = 5;
 
 std::string_view difficultyName(Difficulty difficulty);
+// The inverse of difficultyName(); nullopt for any other text.
+std::optional<Difficulty> difficultyFromName(std::string_view name);
 
 // Logical techniques, ordered from simplest to hardest. The evaluator always applies the simplest
 // applicable technique first, so "the hardest technique a puzzle needs" is well defined and deterministic.

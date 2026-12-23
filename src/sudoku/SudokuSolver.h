@@ -21,7 +21,7 @@ std::size_t countSolutions(const Board& board, std::size_t limit);
 // several solutions, which one is returned is deterministic but otherwise unspecified.
 std::optional<Board> solve(const Board& board);
 
-// True when the board has exactly one solution. The search stops after finding a second one.
-bool hasUniqueSolution(const Board& board);
+// The solution, only if the board has exactly one. The search stops after finding a second one.
+std::optional<Board> solveUnique(const Board& board);
 
 }  // namespace sudoku

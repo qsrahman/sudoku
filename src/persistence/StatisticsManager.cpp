@@ -41,13 +41,7 @@ std::optional<GameRecord> recordFromJson(const json& value) {
     } else {
         return std::nullopt;
     }
-    bool knownDifficulty = false;
-    for (int d = 0; d < kDifficultyCount; ++d) {
-        if (difficultyName(static_cast<Difficulty>(d)) == difficulty->get<std::string>()) {
-            record.difficulty = static_cast<Difficulty>(d);
-            knownDifficulty = true;
-        }
-    }
+    const auto level = difficultyFromName(difficulty->get<std::string>());
     const auto field = [&](const char* key, long long max) {
         const auto it = value.find(key);
         return it == value.end() ? std::nullopt : integerInRange(*it, 0, max);
@@ -55,9 +49,10 @@ std::optional<GameRecord> recordFromJson(const json& value) {
     const auto elapsedMs = field("elapsedMs", kMaxElapsedMs);
     const auto mistakes = field("mistakes", kMaxCount);
     const auto hints = field("hints", kMaxCount);
-    if (!knownDifficulty || !elapsedMs || !mistakes || !hints) {
+    if (!level || !elapsedMs || !mistakes || !hints) {
         return std::nullopt;
     }
+    record.difficulty = *level;
     record.elapsed = std::chrono::milliseconds(*elapsedMs);
     record.mistakes = static_cast<int>(*mistakes);
     record.hints = static_cast<int>(*hints);

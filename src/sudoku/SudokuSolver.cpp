@@ -124,8 +124,15 @@ std::optional<Board> solve(const Board& board) {
     return search.firstSolution();
 }
 
-bool hasUniqueSolution(const Board& board) {
-    return countSolutions(board, 2) == 1;
+std::optional<Board> solveUnique(const Board& board) {
+    if (hasConflicts(board)) {
+        return std::nullopt;
+    }
+    Search search(board);
+    if (search.run(2) != 1) {
+        return std::nullopt;
+    }
+    return search.firstSolution();
 }
 
 }  // namespace sudoku

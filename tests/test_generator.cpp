@@ -19,7 +19,7 @@ namespace {
 void requireVerified(const GeneratedPuzzle& g, Difficulty target) {
     REQUIRE_FALSE(hasConflicts(g.puzzle));
     REQUIRE(isSolved(g.solution));
-    REQUIRE(hasUniqueSolution(g.puzzle));
+    REQUIRE(solveUnique(g.puzzle).has_value());
     REQUIRE(solve(g.puzzle) == g.solution);
     for (int cell = 0; cell < kCellCount; ++cell) {
         if (!g.puzzle.isEmpty(cell)) {

@@ -26,7 +26,7 @@ bool isValidPuzzle(const Board& puzzle, const Board& solution) {
             return false;
         }
     }
-    return hasUniqueSolution(puzzle) && solve(puzzle) == solution;
+    return solveUnique(puzzle) == solution;
 }
 
 
@@ -45,11 +45,7 @@ bool GameController::startGame(const Board& puzzle, const Board& solution, Diffi
     state.solution = solution;
     state.difficulty = difficulty;
     game_ = state;
-    hint_.reset();
-    lastCountedHint_.reset();
-    eliminated_ = {};
-    undo_.clear();
-    redo_.clear();
+    clearHistory();
     startClock();
     return true;
 }
@@ -79,12 +75,16 @@ bool GameController::loadGame(GameState state) {
     stopClock();
     state.status = GameStatus::Paused;  // a restored game waits for the player to resume
     game_ = std::move(state);
+    clearHistory();
+    return true;
+}
+
+void GameController::clearHistory() {
     hint_.reset();
     lastCountedHint_.reset();
     eliminated_ = {};
     undo_.clear();
     redo_.clear();
-    return true;
 }
 
 void GameController::resetProgress() {
@@ -97,11 +97,7 @@ void GameController::resetProgress() {
     state.hints = 0;
     state.countedMistakes = {};
     state.status = GameStatus::Active;
-    hint_.reset();
-    lastCountedHint_.reset();
-    eliminated_ = {};
-    undo_.clear();
-    redo_.clear();
+    clearHistory();
 }
 
 bool GameController::restart() {

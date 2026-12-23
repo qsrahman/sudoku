@@ -141,6 +141,7 @@ private:
     void stopClock();
     void finish(GameStatus status);
     void resetProgress();
+    void clearHistory();  // forgets undo/redo and everything about hints
 
     Board hintBoard() const;
 

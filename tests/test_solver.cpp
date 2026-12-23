@@ -72,7 +72,7 @@ TEST_CASE("known puzzles solve to valid solutions", "[solver]") {
     const auto hardSolution = solve(hard);
     REQUIRE(hardSolution.has_value());
     REQUIRE(isValidSolutionOf(*hardSolution, hard));
-    REQUIRE(hasUniqueSolution(hard));
+    REQUIRE(solveUnique(hard).has_value());
 }
 
 TEST_CASE("an empty board is solvable", "[solver]") {
@@ -91,7 +91,7 @@ TEST_CASE("solver does not modify its input", "[solver]") {
     const Board copy = puzzle;
     (void)solve(puzzle);
     (void)countSolutions(puzzle, 2);
-    (void)hasUniqueSolution(puzzle);
+    (void)solveUnique(puzzle);
     REQUIRE(puzzle == copy);
 
     const Board many = twoDigitsRemoved();
@@ -105,7 +105,7 @@ TEST_CASE("unsatisfiable boards have no solution", "[solver]") {
     REQUIRE_FALSE(hasConflicts(board));
     REQUIRE_FALSE(solve(board).has_value());
     REQUIRE(countSolutions(board, 2) == 0);
-    REQUIRE_FALSE(hasUniqueSolution(board));
+    REQUIRE_FALSE(solveUnique(board).has_value());
 }
 
 TEST_CASE("boards with conflicts have no solution", "[solver]") {
@@ -121,7 +121,7 @@ TEST_CASE("completed boards", "[solver]") {
         const Board solved = parse(kSolved);
         REQUIRE(countSolutions(solved, 5) == 1);
         REQUIRE(solve(solved) == solved);
-        REQUIRE(hasUniqueSolution(solved));
+        REQUIRE(solveUnique(solved).has_value());
     }
     SECTION("an invalid completed board has none") {
         Board board = parse(kSolved);
@@ -136,7 +136,7 @@ TEST_CASE("completed boards", "[solver]") {
         for (int cell = 0; cell < kCellCount; ++cell) {
             Board board = solved;
             board.set(cell, 0);
-            REQUIRE(hasUniqueSolution(board));
+            REQUIRE(solveUnique(board).has_value());
             REQUIRE(solve(board) == solved);
         }
     }
@@ -145,11 +145,11 @@ TEST_CASE("completed boards", "[solver]") {
 TEST_CASE("solution counting reports zero, one and multiple", "[solver][counting]") {
     REQUIRE(countSolutions(unsatisfiable(), 10) == 0);
     REQUIRE(countSolutions(parse(kPuzzle), 10) == 1);
-    REQUIRE(hasUniqueSolution(parse(kPuzzle)));
+    REQUIRE(solveUnique(parse(kPuzzle)).has_value());
 
     const Board many = twoDigitsRemoved();
     REQUIRE(countSolutions(many, 2) == 2);
-    REQUIRE_FALSE(hasUniqueSolution(many));
+    REQUIRE_FALSE(solveUnique(many).has_value());
 }
 
 TEST_CASE("counting stops at the requested limit", "[solver][counting]") {
@@ -163,4 +163,13 @@ TEST_CASE("counting stops at the requested limit", "[solver][counting]") {
     const Board many = twoDigitsRemoved();
     REQUIRE(countSolutions(many, 1) == 1);
     REQUIRE(countSolutions(many, 2) == 2);
+}
+
+TEST_CASE("solveUnique returns a solution only when there is exactly one", "[solver]") {
+    const Board puzzle = parse(kPuzzle);
+    REQUIRE(solveUnique(puzzle) == solve(puzzle));
+    REQUIRE_FALSE(solveUnique(Board{}).has_value());  // many solutions
+    Board conflicted = puzzle;
+    conflicted.set(2, 5);  // a second 5 in row 1
+    REQUIRE_FALSE(solveUnique(conflicted).has_value());
 }

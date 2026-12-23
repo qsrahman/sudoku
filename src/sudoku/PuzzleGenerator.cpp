@@ -138,7 +138,7 @@ AttemptStatus attemptGeneration(Difficulty target, std::mt19937_64& rng, const s
     if (!difficulty.solved || difficulty.level != target) {
         return AttemptStatus::Failed;
     }
-    if (!hasUniqueSolution(puzzle) || solve(puzzle) != solution) {
+    if (solveUnique(puzzle) != solution) {
         return AttemptStatus::Failed;  // would indicate a technique bug; never hand out such a puzzle
     }
     out = GeneratedPuzzle{ puzzle, solution, difficulty, false };
@@ -154,9 +154,9 @@ std::optional<GeneratedPuzzle> makeFallback(Difficulty target, std::mt19937_64& 
     if (!puzzle) {
         return std::nullopt;
     }
-    const auto solution = solve(*puzzle);
+    const auto solution = solveUnique(*puzzle);
     const DifficultyResult difficulty = evaluateDifficulty(*puzzle);
-    if (!solution || !hasUniqueSolution(*puzzle) || difficulty.level != target) {
+    if (!solution || difficulty.level != target) {
         return std::nullopt;
     }
     return GeneratedPuzzle{ *puzzle, *solution, difficulty, true };

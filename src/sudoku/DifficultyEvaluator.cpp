@@ -409,6 +409,15 @@ std::string_view difficultyName(Difficulty difficulty) {
     return "Unknown";
 }
 
+std::optional<Difficulty> difficultyFromName(std::string_view name) {
+    for (int d = 0; d < kDifficultyCount; ++d) {
+        if (difficultyName(static_cast<Difficulty>(d)) == name) {
+            return static_cast<Difficulty>(d);
+        }
+    }
+    return std::nullopt;
+}
+
 std::string_view techniqueName(Technique technique) {
     switch (technique) {
         case Technique::NakedSingle: return "Naked single";
