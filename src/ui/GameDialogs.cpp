@@ -55,7 +55,18 @@ int runSummaryDialog(wxWindow* parent, const wxString& title, const wxString& he
 
     first->Bind(wxEVT_BUTTON, [&dialog](wxCommandEvent&) { dialog.EndModal(kFirstChoice); });
     second->Bind(wxEVT_BUTTON, [&dialog](wxCommandEvent&) { dialog.EndModal(kSecondChoice); });
-    dialog.SetEscapeId(escapeId);
+    if (escapeId == wxID_CANCEL) {
+        // SetEscapeId works by pressing the button with that id, and there is no Cancel button here.
+        dialog.Bind(wxEVT_CHAR_HOOK, [&dialog](wxKeyEvent& event) {
+            if (event.GetKeyCode() == WXK_ESCAPE) {
+                dialog.EndModal(wxID_CANCEL);
+            } else {
+                event.Skip();
+            }
+        });
+    } else {
+        dialog.SetEscapeId(escapeId);
+    }
     dialog.SetSizerAndFit(root);
     dialog.CentreOnParent();
     return dialog.ShowModal();

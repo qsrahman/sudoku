@@ -400,11 +400,15 @@ void GamePanel::updateFromGame() {
                           (controller_.valueAt(*selected) == 0 || controller_.isIncorrect(*selected)));
     fillNotesButton_->Enable(active);
 
-    wxString note = hintMessage_;
-    if (const auto& hint = controller_.activeHint()) {
-        note = text(std::string(techniqueName(hint->technique)) + ": " + describe(*hint));
-    } else if (note.empty() && active && controller_.notesMode()) {
-        note = wxString::FromUTF8("Notes on \xC2\xB7 digits add pencil marks (N)");
+    // Nothing about cells while the board is hidden or finished.
+    wxString note;
+    if (active) {
+        note = hintMessage_;
+        if (const auto& hint = controller_.activeHint()) {
+            note = text(std::string(techniqueName(hint->technique)) + ": " + describe(*hint));
+        } else if (note.empty() && controller_.notesMode()) {
+            note = wxString::FromUTF8("Notes on \xC2\xB7 digits add pencil marks (N)");
+        }
     }
     noteLabel_->SetLabel(note);
     noteLabel_->Wrap(FromDIP(wide_ ? kColumnWidthDip : 390));

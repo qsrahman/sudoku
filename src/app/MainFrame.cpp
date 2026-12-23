@@ -320,6 +320,11 @@ void MainFrame::showEndDialog(const GameSession::Finished& finished) {
             case ui::FailureChoice::Dismissed: break;
         }
     }
+    // A puzzle asked for before the game ended, which arrived while the dialog was open: without this the
+    // request would be lost (had it arrived after the dialog closed, it would have started).
+    if (held_) {
+        startPuzzle(*std::exchange(held_, std::nullopt));
+    }
     panel_->focusBoard();
 }
 

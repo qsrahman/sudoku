@@ -171,7 +171,7 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
 
     const std::optional<int> selected = game->selected;
     const int selectedValue = selected ? controller_.valueAt(*selected) : 0;
-    const auto conflicts = options_.showConflicts ? controller_.conflicts() : std::bitset<kCellCount>{};
+    auto conflicts = options_.showConflicts ? controller_.conflicts() : std::bitset<kCellCount>{};
 
     const auto isRelatedToSelection = [&](int cell) {
         return selected && cell != *selected &&
@@ -193,8 +193,13 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
             hintEliminated.set(static_cast<std::size_t>(e.cell));
         }
     }
+    // The cell a hint would fill shows only that digit, whatever is in it now.
+    const int previewCell = hint ? hint->placeCell : -1;
+    if (previewCell >= 0) {
+        conflicts.reset(static_cast<std::size_t>(previewCell));
+    }
     const auto isIncorrectShown = [&](int cell) {
-        return options_.showIncorrect && controller_.isIncorrect(cell);
+        return cell != previewCell && options_.showIncorrect && controller_.isIncorrect(cell);
     };
 
     // Cell backgrounds, from most to least specific.
@@ -244,17 +249,18 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         const double x = cellX(colOf(cell));
         const double y = cellY(rowOf(cell));
         const int value = controller_.valueAt(cell);
+        const bool preview = cell == previewCell;
         const bool conflict = conflicts.test(static_cast<std::size_t>(cell));
         const bool incorrect = isIncorrectShown(cell);
 
-        if (value != 0) {
+        if (value != 0 && !preview) {
             const bool clue = controller_.isClue(cell);
             const wxColour colour = (conflict || incorrect) ? palette_.warning
                                     : clue                  ? palette_.clueText
                                                             : palette_.playerText;
             gc.SetFont(clue ? clueFont : entryFont, colour);
             drawCentered(gc, wxString::Format("%d", value), x, y, g.cell, g.cell);
-        } else if (game->notes[static_cast<std::size_t>(cell)] != 0) {
+        } else if (!preview && game->notes[static_cast<std::size_t>(cell)] != 0) {
             gc.SetFont(noteFont, palette_.notesText);
             const double sub = g.cell / 3;
             for (int digit = 1; digit <= 9; ++digit) {
@@ -273,7 +279,7 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
             gc.SetBrush(wxNullGraphicsBrush);
             gc.DrawRectangle(x + inset, y + inset, g.cell - 2 * inset, g.cell - 2 * inset);
         }
-        if (hint && hint->placeCell == cell) {  // preview of the digit the hint would enter
+        if (preview) {  // the digit the hint would enter
             gc.SetFont(entryFont, palette_.hintBorder);
             drawCentered(gc, wxString::Format("%d", hint->placeDigit), x, y, g.cell, g.cell);
         }
