@@ -10,7 +10,7 @@ namespace {
 // Search state: the grid plus, for every row, column and box, the set of digits already placed in it.
 // A cell's candidates are the digits missing from all three of its units.
 class Search {
-public:
+   public:
     // Precondition: `board` has no conflicts, so the unit masks below never see a repeated digit.
     explicit Search(const Board& board) : cells_(board.cells()) {
         for (int cell = 0; cell < kCellCount; ++cell) {
@@ -34,7 +34,7 @@ public:
 
     const std::optional<Board>& firstSolution() const { return first_; }
 
-private:
+   private:
     CandidateMask available(int cell) const {
         const CandidateMask used = static_cast<CandidateMask>(
             rows_[idx(rowOf(cell))] | cols_[idx(colOf(cell))] | boxes_[idx(boxOf(cell))]);
