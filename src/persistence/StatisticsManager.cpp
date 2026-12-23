@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include "persistence/FileIo.h"
+#include "persistence/JsonFields.h"
 
 namespace sudoku {
 
@@ -10,8 +11,6 @@ namespace {
 
 using nlohmann::json;
 constexpr int kLogVersion = 1;
-constexpr long long kMaxElapsedMs = 1000LL * 60 * 60 * 24 * 365;  // a year: anything larger is corrupt
-constexpr long long kMaxCount = 1000000;
 
 const char* outcomeName(GameOutcome outcome) {
     switch (outcome) {
@@ -29,12 +28,7 @@ std::optional<GameRecord> recordFromJson(const json& value) {
     GameRecord record;
     const auto outcome = value.find("outcome");
     const auto difficulty = value.find("difficulty");
-    const auto elapsed = value.find("elapsedMs");
-    const auto mistakes = value.find("mistakes");
-    const auto hints = value.find("hints");
-    if (outcome == value.end() || !outcome->is_string() || difficulty == value.end() || !difficulty->is_string() ||
-        elapsed == value.end() || !elapsed->is_number_integer() || mistakes == value.end() ||
-        !mistakes->is_number_integer() || hints == value.end() || !hints->is_number_integer()) {
+    if (outcome == value.end() || !outcome->is_string() || difficulty == value.end() || !difficulty->is_string()) {
         return std::nullopt;
     }
     const std::string outcomeText = outcome->get<std::string>();
@@ -54,16 +48,19 @@ std::optional<GameRecord> recordFromJson(const json& value) {
             knownDifficulty = true;
         }
     }
-    const auto elapsedMs = elapsed->get<long long>();
-    const auto mistakeCount = mistakes->get<long long>();
-    const auto hintCount = hints->get<long long>();
-    if (!knownDifficulty || elapsedMs < 0 || elapsedMs > kMaxElapsedMs || mistakeCount < 0 ||
-        mistakeCount > kMaxCount || hintCount < 0 || hintCount > kMaxCount) {
+    const auto field = [&](const char* key, long long max) {
+        const auto it = value.find(key);
+        return it == value.end() ? std::nullopt : integerInRange(*it, 0, max);
+    };
+    const auto elapsedMs = field("elapsedMs", kMaxElapsedMs);
+    const auto mistakes = field("mistakes", kMaxCount);
+    const auto hints = field("hints", kMaxCount);
+    if (!knownDifficulty || !elapsedMs || !mistakes || !hints) {
         return std::nullopt;
     }
-    record.elapsed = std::chrono::milliseconds(elapsedMs);
-    record.mistakes = static_cast<int>(mistakeCount);
-    record.hints = static_cast<int>(hintCount);
+    record.elapsed = std::chrono::milliseconds(*elapsedMs);
+    record.mistakes = static_cast<int>(*mistakes);
+    record.hints = static_cast<int>(*hints);
     return record;
 }
 
@@ -73,6 +70,7 @@ StatisticsManager::StatisticsManager(std::filesystem::path directory)
     : path_(std::move(directory) / "completed-games.json") {
     const auto text = readTextFile(path_);
     if (!text) {
+        preserve_ = !quarantineIfPresent(path_);
         return;
     }
     const json doc = json::parse(*text, nullptr, false);
@@ -81,10 +79,16 @@ StatisticsManager::StatisticsManager(std::filesystem::path directory)
         preserve_ = !quarantineFile(path_);
         return;
     }
+    bool skipped = false;
     for (const json& entry : doc["games"]) {
         if (const auto record = recordFromJson(entry)) {
             records_.push_back(*record);
+        } else {
+            skipped = true;
         }
+    }
+    if (skipped) {
+        preserve_ = !backUpFile(path_);  // the next write drops the skipped records
     }
 }
 

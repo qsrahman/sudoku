@@ -366,7 +366,9 @@ bool GameController::fillCandidates() {
     const Board board = currentBoard();
     recordEdit();
     for (int cell = 0; cell < kCellCount; ++cell) {
-        game_->notes[sz(cell)] = board.isEmpty(cell) ? candidates(board, cell) : CandidateMask{ 0 };
+        game_->notes[sz(cell)] =
+            board.isEmpty(cell) ? static_cast<CandidateMask>(candidates(board, cell) & ~eliminated_[sz(cell)])
+                                : CandidateMask{ 0 };
     }
     return true;
 }

@@ -849,3 +849,23 @@ TEST_CASE("remaining digits count everything on the board, right or wrong", "[ga
     }
     REQUIRE(f.game.remaining(5) == 0);
 }
+
+TEST_CASE("filling notes keeps the eliminations from applied hints", "[game][hints]") {
+    GameController game;
+    const auto puzzle = Board::fromString(fallbackPuzzles(Difficulty::Hard).front());
+    REQUIRE(puzzle.has_value());
+    REQUIRE(game.startGame(*puzzle, *solve(*puzzle), Difficulty::Hard));
+
+    std::optional<Elimination> removed;
+    while (!removed && game.requestHint() == GameController::HintResult::Shown) {
+        const Deduction hint = *game.activeHint();
+        REQUIRE(game.requestHint() == GameController::HintResult::Applied);
+        if (hint.placeCell < 0) {
+            removed = hint.eliminations.front();
+        }
+    }
+    REQUIRE(removed.has_value());
+
+    REQUIRE(game.fillCandidates());
+    REQUIRE((game.game()->notes[static_cast<std::size_t>(removed->cell)] & removed->digits) == 0);
+}

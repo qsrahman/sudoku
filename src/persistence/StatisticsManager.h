@@ -11,8 +11,8 @@ namespace sudoku {
 // kept in chronological order; aggregates are computed from them (computeStatistics), never stored.
 class StatisticsManager {
 public:
-    // Loads the log. Records that are invalid are skipped; an unreadable file is moved aside and the log
-    // starts empty.
+    // Loads the log. Records that are invalid are skipped, after the file is copied to `<name>.corrupt`; an
+    // unreadable file is moved aside and the log starts empty.
     explicit StatisticsManager(std::filesystem::path directory);
 
     // Adds a record and rewrites the file. Returns false if the write failed; the record stays in memory for

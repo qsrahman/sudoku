@@ -24,6 +24,7 @@ StoredSettings SettingsManager::load() const {
     StoredSettings stored;
     const auto text = readTextFile(path_);
     if (!text) {
+        preserve_ = !quarantineIfPresent(path_);
         return stored;
     }
     const json doc = json::parse(*text, nullptr, false);

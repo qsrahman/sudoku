@@ -152,4 +152,5 @@ Everything is stored locally under the per-user application data directory (`wxS
 | `saves/completed-games.json` | One record per finished game (completed, failed, abandoned); statistics are computed from it |
 
 Files are versioned JSON, written to a temporary file and renamed into place. An unreadable file is moved aside to
-`<name>.corrupt` and the app starts from defaults. Deleting the folder resets everything.
+`<name>.corrupt` and the app starts from defaults. A statistics log with some invalid records is copied there
+before those records are dropped. Deleting the folder resets everything.

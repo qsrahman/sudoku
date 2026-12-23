@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -350,5 +351,63 @@ TEST_CASE("a corrupt file that cannot be moved aside is left untouched", "[persi
     for (const char* name : { "settings.json", "current-game.json", "completed-games.json" }) {
         CAPTURE(name);
         REQUIRE(readTextFile(dir.path / name) == garbage);
+    }
+}
+
+TEST_CASE("a file that cannot be read is moved aside, not overwritten", "[persistence]") {
+    TempDir dir;
+    const GameRecord record{ GameOutcome::Completed, Difficulty::Easy, 1000ms, 0, 0 };
+    REQUIRE(StatisticsManager(dir.path).append(record));
+    writeRaw(dir.path / "current-game.json", "saved game");
+    writeRaw(dir.path / "settings.json", "settings");
+    for (const char* name : { "settings.json", "current-game.json", "completed-games.json" }) {
+        fs::permissions(dir.path / name, fs::perms::none);
+    }
+
+    SettingsManager(dir.path).load();
+    REQUIRE_FALSE(SaveManager(dir.path).load().has_value());
+    REQUIRE(StatisticsManager(dir.path).records().empty());
+
+    for (const char* name : { "settings.json", "current-game.json", "completed-games.json" }) {
+        CAPTURE(name);
+        const auto aside = dir.path / (std::string(name) + ".corrupt");
+        REQUIRE_FALSE(fs::exists(dir.path / name));
+        REQUIRE(fs::exists(aside));
+        fs::permissions(aside, fs::perms::owner_read | fs::perms::owner_write);
+    }
+    REQUIRE(readTextFile(dir.path / "settings.json.corrupt") == "settings");
+}
+
+TEST_CASE("skipped log records are backed up before the log is rewritten", "[persistence][statistics]") {
+    TempDir dir;
+    const fs::path file = dir.path / "completed-games.json";
+    const std::string original =
+        R"({"version":1,"games":[{"outcome":"won","difficulty":"Easy","elapsedMs":1,"mistakes":0,"hints":0}]})";
+    writeRaw(file, original);
+
+    StatisticsManager log(dir.path);
+    REQUIRE(log.append({ GameOutcome::Completed, Difficulty::Easy, 1000ms, 0, 0 }));
+    REQUIRE(readTextFile(fs::path(file) += ".corrupt") == original);
+    REQUIRE(StatisticsManager(dir.path).records().size() == 1);
+}
+
+TEST_CASE("a save with an out-of-range number is rejected", "[persistence][save]") {
+    TempDir dir;
+    FakeClock clock;
+    const SaveManager saves(dir.path);
+    REQUIRE(saves.save(sampleState(clock)));
+    const std::string good = *readTextFile(saves.path());
+
+    const std::pair<const char*, const char*> bad[] = {
+        { "elapsedMs", "20000000000000" }, { "elapsedMs", "-1" }, { "elapsedMs", "1.5" },
+        { "mistakes", "4294967297" },      { "mistakes", "true" }, { "hints", "2.9" },
+        { "selected", "4294967297" },      { "selected", "81" },
+    };
+    for (const auto& [key, value] : bad) {
+        CAPTURE(key, value);
+        auto doc = nlohmann::json::parse(good);
+        doc[key] = nlohmann::json::parse(value);
+        writeRaw(saves.path(), doc.dump());
+        REQUIRE_FALSE(saves.load().has_value());
     }
 }

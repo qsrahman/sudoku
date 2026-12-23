@@ -49,11 +49,32 @@ bool writeTextFileAtomically(const std::filesystem::path& path, const std::strin
     return true;
 }
 
+namespace {
+
+std::filesystem::path corruptName(std::filesystem::path path) {
+    path += ".corrupt";
+    return path;
+}
+
+}  // namespace
+
 bool quarantineFile(const std::filesystem::path& path) {
     std::error_code ec;
-    std::filesystem::path target = path;
-    target += ".corrupt";
-    std::filesystem::rename(path, target, ec);
+    std::filesystem::rename(path, corruptName(path), ec);
+    return !ec;
+}
+
+bool quarantineIfPresent(const std::filesystem::path& path) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec) && !ec) {
+        return true;
+    }
+    return quarantineFile(path);
+}
+
+bool backUpFile(const std::filesystem::path& path) {
+    std::error_code ec;
+    std::filesystem::copy_file(path, corruptName(path), std::filesystem::copy_options::overwrite_existing, ec);
     return !ec;
 }
 

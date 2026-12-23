@@ -102,7 +102,8 @@ public:
     // Enters the stored solution digit in the selected cell (counts one hint, never a mistake). False for
     // clues, no selection, or a cell that is already correct.
     bool revealSelected();
-    // Fills every empty cell's notes with its computed candidates, as one undo step.
+    // Fills every empty cell's notes with its computed candidates, less those ruled out by applied hints, as
+    // one undo step.
     bool fillCandidates();
 
     void setRules(const GameRules& rules) { rules_ = rules; }

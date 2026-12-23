@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include "persistence/FileIo.h"
+#include "persistence/JsonFields.h"
 
 namespace sudoku {
 
@@ -64,6 +65,7 @@ bool SaveManager::save(const GameState& state) const {
 std::optional<GameState> SaveManager::load() const {
     const auto text = readTextFile(path_);
     if (!text) {
+        preserve_ = !quarantineIfPresent(path_);
         return std::nullopt;
     }
     const auto fail = [this]() -> std::optional<GameState> {
@@ -92,14 +94,22 @@ std::optional<GameState> SaveManager::load() const {
         state.playerValues = *values;
         state.notes = *notes;
         state.countedMistakes = *counted;
-        if (const json& selected = doc.at("selected"); selected.is_number_integer()) {
-            state.selected = selected.get<int>();
-        } else if (!selected.is_null()) {
+        if (const json& selected = doc.at("selected"); !selected.is_null()) {
+            const auto cell = integerInRange(selected, 0, kCellCount - 1);
+            if (!cell) {
+                return fail();
+            }
+            state.selected = static_cast<int>(*cell);
+        }
+        const auto elapsedMs = integerInRange(doc.at("elapsedMs"), 0, kMaxElapsedMs);
+        const auto mistakes = integerInRange(doc.at("mistakes"), 0, kMaxCount);
+        const auto hints = integerInRange(doc.at("hints"), 0, kMaxCount);
+        if (!elapsedMs || !mistakes || !hints) {
             return fail();
         }
-        state.elapsed = std::chrono::milliseconds(doc.at("elapsedMs").get<long long>());
-        state.mistakes = doc.at("mistakes").get<int>();
-        state.hints = doc.at("hints").get<int>();
+        state.elapsed = std::chrono::milliseconds(*elapsedMs);
+        state.mistakes = static_cast<int>(*mistakes);
+        state.hints = static_cast<int>(*hints);
         const std::string status = doc.at("status").get<std::string>();
         if (status != "active" && status != "paused") {
             return fail();

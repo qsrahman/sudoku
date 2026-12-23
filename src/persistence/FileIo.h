@@ -19,4 +19,12 @@ bool writeTextFileAtomically(const std::filesystem::path& path, const std::strin
 // and the caller must not overwrite or delete it.
 bool quarantineFile(const std::filesystem::path& path);
 
+// For a file that readTextFile() could not return: it may be missing, or present but unreadable. Moves an
+// unreadable one aside. Returns false, as quarantineFile() does, if the caller must not overwrite it.
+bool quarantineIfPresent(const std::filesystem::path& path);
+
+// Copies a file to `<name>.corrupt`, leaving the original, before a rewrite that would drop part of it.
+// Returns false if the copy failed; the caller must not overwrite the file then.
+bool backUpFile(const std::filesystem::path& path);
+
 }  // namespace sudoku
