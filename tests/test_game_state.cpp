@@ -869,3 +869,22 @@ TEST_CASE("filling notes keeps the eliminations from applied hints", "[game][hin
     REQUIRE(game.fillCandidates());
     REQUIRE((game.game()->notes[static_cast<std::size_t>(removed->cell)] & removed->digits) == 0);
 }
+
+TEST_CASE("filling notes that are already filled changes nothing", "[game][notes]") {
+    Fixture f;
+    REQUIRE(f.game.fillCandidates());
+    REQUIRE(f.game.undo());
+    REQUIRE(f.game.redo());
+
+    REQUIRE_FALSE(f.game.fillCandidates());
+    REQUIRE(f.game.undo());  // the one real fill
+    REQUIRE_FALSE(f.game.canUndo());
+
+
+    // A call that changes nothing keeps the redo step and the shown hint.
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE(f.game.redo());
+    REQUIRE(f.game.requestHint() == GameController::HintResult::Shown);
+    REQUIRE_FALSE(f.game.fillCandidates());
+    REQUIRE(f.game.activeHint().has_value());
+}

@@ -360,12 +360,16 @@ bool GameController::fillCandidates() {
         return false;
     }
     const Board board = currentBoard();
-    recordEdit();
+    std::array<CandidateMask, kCellCount> notes{};
     for (int cell = 0; cell < kCellCount; ++cell) {
-        game_->notes[sz(cell)] =
-            board.isEmpty(cell) ? static_cast<CandidateMask>(candidates(board, cell) & ~eliminated_[sz(cell)])
-                                : CandidateMask{ 0 };
+        // candidates() is empty for a filled cell
+        notes[sz(cell)] = static_cast<CandidateMask>(candidates(board, cell) & ~eliminated_[sz(cell)]);
     }
+    if (notes == game_->notes) {
+        return false;
+    }
+    recordEdit();
+    game_->notes = notes;
     return true;
 }
 

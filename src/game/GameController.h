@@ -103,7 +103,7 @@ public:
     // clues, no selection, or a cell that is already correct.
     bool revealSelected();
     // Fills every empty cell's notes with its computed candidates, less those ruled out by applied hints, as
-    // one undo step.
+    // one undo step. False, adding no step, if the notes already hold exactly that.
     bool fillCandidates();
 
     void setRules(const GameRules& rules) { rules_ = rules; }
