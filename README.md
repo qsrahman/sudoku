@@ -72,7 +72,7 @@ configurations on macOS.
 ./scripts/package-macos.sh
 ```
 
-This produces `build/package/Sudoku-0.2.0-macos-arm64.dmg`, a self-contained app for **macOS 12 or newer on Apple
+This produces `build/package/Sudoku-0.2.1-macos-arm64.dmg`, a self-contained app for **macOS 12 or newer on Apple
 silicon**. Homebrew's wxWidgets cannot be bundled for this, because it only runs on the macOS version it was built
 on. The script therefore downloads the wxWidgets 3.4.0 source release (34 MB, checksum-verified), builds it as
 static libraries under `build/deps` the first time, then builds, tests and packages the game. Third-party licences
