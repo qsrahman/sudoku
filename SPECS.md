@@ -173,7 +173,7 @@ The default new-game difficulty should be Easy unless changed in settings.
 
 - Keys `1` through `9` enter the corresponding digit in the selected editable cell.
 - The on-screen number pad provides the same action.
-- **Digit lock** (optional, off at launch) reverses the order: a digit key or pad press picks a digit (the same one again drops it), and clicking a cell, or pressing Space or Enter on the board, then enters it there, with the same rules as typing it (notes mode, replacing, erasing, mistakes). A clue is only selected. Arrow keys move without entering. The lock is not saved, and the picked digit is forgotten when the game is replaced.
+- **Digit lock** (optional, off at launch) reverses the order: a digit key or pad press picks a digit (the same one again drops it), and clicking a cell, or pressing Space or Enter on the board, then enters it there, with the same rules as typing it (notes mode, replacing, erasing, mistakes). A clue is only selected. Right-clicking a cell instead toggles the picked digit as a note there. Entering the last of the picked digit moves the lock to the next digit with places left. Arrow keys move without entering. The lock is not saved, and the picked digit is forgotten when the game is replaced.
 - The number pad dims a digit with no places left and shows a tick. With the lock off and an empty cell selected, it also dims the digits already in that cell's row, column or box. Dimmed keys stay usable.
 - Backspace and Delete clear the selected editable cell: a player value is erased; if the cell is empty, its notes are cleared.
 - Original clues cannot be overwritten or erased.
@@ -549,7 +549,7 @@ Provide these settings:
 - Timer visibility on/off.
 - Confirm before abandoning or restarting a game.
 
-Use sensible defaults: Easy difficulty, System theme, conflict highlighting enabled, automatic incorrect-entry checking disabled, and unlimited mistakes. Users may change these defaults.
+Use sensible defaults: Easy difficulty, System theme, conflict highlighting enabled, automatic incorrect-entry checking disabled, unlimited mistakes, and automatic peer-note removal enabled. Users may change these defaults.
 
 ## 16. Performance and Concurrency
 

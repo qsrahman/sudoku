@@ -146,7 +146,6 @@ void GamePanel::buildControls() {
     pad_ = new wxGridSizer(3, 3, gap, gap);
     for (int digit = 1; digit <= 9; ++digit) {
         auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d\n", digit));
-        button->SetToolTip(wxString::Format("Enter %d (or add it as a note in notes mode)", digit));
         button->SetMinSize(FromDIP(wxSize(36, 52)));
         act(button, [this, digit] { controller_.pressDigit(digit); }, wxEVT_BUTTON);
         digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
@@ -266,6 +265,13 @@ void GamePanel::updateDigitLabels() {
                                      : wxString::Format("%d%s", left, wide_ ? " left" : "");
         if (locked && left > 0) {  // the underline still marks a finished digit as locked
             caption = wide_ ? wxString("locked") : wxString::FromUTF8("\xE2\x97\x8F");
+        }
+        const wxString tip = wxString::Format(controller_.digitLock()
+                                                  ? "Pick %d, then click cells (right-click for a note)"
+                                                  : "Enter %d (or add it as a note in notes mode)",
+                                              digit);
+        if (button->GetToolTipText() != tip) {
+            button->SetToolTip(tip);
         }
         button->SetLabelMarkup(wxString::Format("<span size='x-large'%s>%s%d%s</span>\n<span size='small'>%s</span>",
                                                 colour, locked ? "<u>" : "", digit, locked ? "</u>" : "",

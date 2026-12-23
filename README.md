@@ -135,7 +135,7 @@ other solvers or sites will rate the same puzzle differently. Changing a techniq
   Dark switches the whole application, native controls and dialogs included, through `wxApp::SetAppearance`. On a
   toolkit without that support only the board, panel and labels are recolored and native controls keep the system look.
 - All gameplay works from the keyboard: arrows move the selection, `1`-`9` enter digits or notes, `N` toggles notes,
-  `L` locks a digit (pick it with `1`-`9`, then Space or Enter, or a click, enters it),
+  `L` locks a digit (pick it with `1`-`9`, then Space or Enter, or a click, enters it; right-click notes it),
   `H` requests a hint, Backspace/Delete erase, Tab moves between controls. Warnings use shapes (borders, a mark) as
   well as colour.
 - The board is a custom-drawn control and is not exposed to screen readers; the surrounding controls are native.

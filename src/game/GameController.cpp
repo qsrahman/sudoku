@@ -268,10 +268,25 @@ bool GameController::activateCell(int cell) {
     if (!selectCell(cell)) {
         return false;
     }
-    if (lockedDigit_ != 0) {
-        inputDigit(lockedDigit_);  // refuses clues and non-Active games itself
+    if (lockedDigit_ == 0) {
+        return true;
+    }
+    const bool hadPlaces = remaining(lockedDigit_) > 0;
+    inputDigit(lockedDigit_);  // refuses clues and non-Active games itself
+    if (hadPlaces && remaining(lockedDigit_) == 0) {
+        for (int step = 1; step < kBoardSize; ++step) {
+            const int next = (lockedDigit_ - 1 + step) % kBoardSize + 1;
+            if (remaining(next) > 0) {
+                lockedDigit_ = next;
+                break;
+            }
+        }
     }
     return true;
+}
+
+bool GameController::noteCell(int cell) {
+    return lockedDigit_ != 0 && selectCell(cell) && toggleNote(cell, lockedDigit_);
 }
 
 int GameController::highlightedDigit() const {

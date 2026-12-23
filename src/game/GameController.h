@@ -93,7 +93,10 @@ public:
     // else inputDigit().
     bool pressDigit(int digit);
     // A click on a cell (or Space/Enter): selects it, and applies the picked digit if there is one.
+    // Entering the last of the picked digit moves the lock on to the next unfinished one.
     bool activateCell(int cell);
+    // A right-click while a digit is picked: selects the cell and toggles that digit's note there.
+    bool noteCell(int cell);
 
     bool undo();
     bool redo();

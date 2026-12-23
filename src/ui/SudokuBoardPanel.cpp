@@ -40,6 +40,13 @@ SudokuBoardPanel::SudokuBoardPanel(wxWindow* parent, GameController& controller)
     SetInitialSize(FromDIP(wxSize(480, 480)));
     Bind(wxEVT_PAINT, &SudokuBoardPanel::onPaint, this);
     Bind(wxEVT_LEFT_DOWN, &SudokuBoardPanel::onLeftDown, this);
+    Bind(wxEVT_RIGHT_DOWN, [this](wxMouseEvent& event) {
+        SetFocus();
+        const int cell = cellAt(event.GetPosition());
+        if (cell >= 0 && controller_.noteCell(cell)) {
+            notifyChanged();
+        }
+    });
     Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
         Refresh();
         event.Skip();
