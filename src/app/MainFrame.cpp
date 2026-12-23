@@ -12,7 +12,6 @@
 #include <wx/settings.h>
 #include <wx/stdpaths.h>
 
-#include "sudoku/AppInfo.h"
 #include "ui/GameDialogs.h"
 #include "ui/GameEvents.h"
 #include "ui/SettingsDialog.h"
@@ -39,7 +38,7 @@ constexpr const char* kRedoAccelerator = "\tCtrl+Y";
 }  // namespace
 
 MainFrame::MainFrame()
-    : wxFrame(nullptr, wxID_ANY, wxString::FromUTF8(appName().data(), appName().size())),
+    : wxFrame(nullptr, wxID_ANY, wxTheApp->GetAppDisplayName()),
       dataDir_(appDataDirectory()),
       session_(dataDir_ / "saves"),
       settingsStore_(dataDir_),
@@ -438,8 +437,7 @@ void MainFrame::restoreWindowGeometry() {
 
 void MainFrame::onAbout() {
     wxAboutDialogInfo info;
-    info.SetName(wxString::FromUTF8(appName().data(), appName().size()));
-    info.SetVersion(wxString::FromUTF8(appVersion().data(), appVersion().size()));
+    info.SetVersion(SUDOKU_VERSION);
     info.SetDescription("An offline Sudoku game. Gameplay, hints and statistics all work without a network.");
     wxAboutBox(info, this);
 }

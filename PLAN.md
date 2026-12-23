@@ -23,9 +23,7 @@ sudoku/
 │   └── icons/
 │
 ├── src/
-│   ├── main.cpp
 │   ├── app/
-│   │   ├── SudokuApp.h
 │   │   ├── SudokuApp.cpp
 │   │   ├── MainFrame.h
 │   │   └── MainFrame.cpp
