@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bitset>
+#include <cmath>
 #include <memory>
 #include <optional>
 
@@ -68,9 +69,11 @@ SudokuBoardPanel::Geometry SudokuBoardPanel::geometry() const {
     const double margin = FromDIP(BoardMetrics::margin);
     const double side = std::max(0.0, std::min(size.x, size.y) - 2 * margin);
     Geometry g;
-    g.cell = side / 9;
-    g.left = (size.x - g.side()) / 2;
-    g.top = (size.y - g.side()) / 2;
+    // Whole pixels only: fractional cells put grid lines on different sub-pixel offsets, which shimmers
+    // and makes the lines uneven while the board is being resized.
+    g.cell = std::floor(side / 9);
+    g.left = std::floor((size.x - g.side()) / 2);
+    g.top = std::floor((size.y - g.side()) / 2);
     return g;
 }
 

@@ -1,5 +1,7 @@
 #include "ui/GamePanel.h"
 
+#include <algorithm>
+
 #include <string>
 
 #include <wx/bmpbndl.h>
@@ -22,7 +24,7 @@ wxDEFINE_EVENT(EVT_NEW_GAME_REQUESTED, wxCommandEvent);
 namespace {
 
 // Below this client width the controls move under the board instead of beside it.
-constexpr int kSideBySideMinWidthDip = 700;
+constexpr int kStackedControlsHeightDip = 313;  // the controls' height when they sit below the board
 constexpr int kColumnWidthDip = 276;
 constexpr int kSpacingDip = 12;
 constexpr int kGapDip = 8;
@@ -332,7 +334,12 @@ void GamePanel::setSelectedDifficulty(Difficulty difficulty) {
 }
 
 void GamePanel::onSize(wxSizeEvent& event) {
-    const bool wide = GetClientSize().x >= FromDIP(kSideBySideMinWidthDip);
+    // Whichever arrangement leaves the board larger; each side is the square the board can get.
+    const wxSize size = GetClientSize();
+    const int border = 2 * FromDIP(kSpacingDip);
+    const int sideBySide = std::min(size.x - FromDIP(kColumnWidthDip) - 2 * border, size.y - border);
+    const int stacked = std::min(size.x - border, size.y - FromDIP(kStackedControlsHeightDip) - 2 * border);
+    const bool wide = sideBySide >= stacked;
     if (wide != wide_) {
         arrangeControls(wide);
     }
