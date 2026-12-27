@@ -24,7 +24,7 @@ wxDEFINE_EVENT(EVT_NEW_GAME_REQUESTED, wxCommandEvent);
 namespace {
 
 // Below this client width the controls move under the board instead of beside it.
-constexpr int kStackedControlsHeightDip = 313;  // the controls' height when they sit below the board
+constexpr int kStackedControlsHeightDip = 288;  // the controls' height when they sit below the board (no hint shown)
 constexpr int kColumnWidthDip = 276;
 constexpr int kSpacingDip = 12;
 constexpr int kGapDip = 8;
@@ -445,6 +445,7 @@ void GamePanel::updateFromGame() {
     }
     noteLabel_->SetLabel(note);
     noteLabel_->Wrap(FromDIP(wide_ ? kColumnWidthDip : 390));
+    noteLabel_->Show(!note.empty());  // a hidden label takes no space, so no blank strip under the buttons
 
     board_->Refresh();
     Layout();
