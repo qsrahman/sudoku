@@ -246,9 +246,9 @@ A complete playable game using generated or bundled puzzles.
 - Add deterministic human-readable hint explanations.
 - Add reveal-value hints.
 - Add the Hint and Reveal controls and the Edit-menu Hint item; Apply writes values or note eliminations.
-- Add the Settings dialog with its header button and menu item (the app-menu Settings item on macOS), exposing the settings that exist by this phase (default difficulty, conflict highlighting, incorrect-entry checking, mistake limit, peer-note cleanup, timer visibility, confirm before abandoning or restarting). Theme selection is added in Phase 9 with the palettes.
+- Add the Settings dialog with its header button and menu item (the app-menu Settings item on macOS), exposing the settings that exist by this phase (default difficulty, conflict highlighting, incorrect-entry checking, mistake limit, timer visibility, confirm before abandoning or restarting). Theme selection is added in Phase 9 with the palettes.
 - Add automatic candidate calculation.
-- Add optional peer-note cleanup.
+- Add peer-note cleanup.
 - Add configurable conflict and incorrect-entry checking.
 - Add configurable mistake limit and retry state.
 
@@ -375,4 +375,4 @@ Update this section as implementation proceeds.
 | 9. UI polish and accessibility | Done (macOS) | Light/dark palettes, Theme setting (System follows the OS live), compact narrow layout, keyboard navigation. Verified in the running app: System dark, forced Light and Dark switching live, narrow window (no clipping at ~467 px wide), arrow keys + Tab with visible focus. Not verified: System theme following a live OS change, VoiceOver, Windows/Linux. No animations were added. |
 | 10. Integration and release | Done (macOS) | `scripts/package-macos.sh` builds wxWidgets 3.4.0 statically and produces a self-contained disk image (macOS 12+, arm64; system libraries only, ad-hoc signed, not notarized). 92 tests pass in Debug, Release and ASan/UBSan. 200 generations per level: no failures or fallbacks, worst 3.0 s (Master); a running generation cancels within 1 ms; quitting mid-generation exits cleanly. Not verified: the package has only been launched on macOS 27, not on 12; CI has never run (no remote). |
 
-After Phase 10: digit highlighting (matching notes, shaded units), digit lock and dimmed or ticked number-pad keys were added from research into other Sudoku games. Checked on screen in dark and light themes, wide and narrow. Not checked: Enter placing a locked digit (Space, which shares its code, was). A follow-up added right-click notes, moving the lock on from a finished digit, lock-aware number-pad tooltips and peer-note removal on by default; the tooltips were not seen on screen.
+After Phase 10: digit highlighting (matching notes, shaded units), digit lock and dimmed or ticked number-pad keys were added from research into other Sudoku games. Checked on screen in dark and light themes, wide and narrow. Not checked: Enter placing a locked digit (Space, which shares its code, was). A follow-up added right-click notes, moving the lock on from a finished digit, lock-aware number-pad tooltips and peer-note removal on by default; the tooltips were not seen on screen. A later change made peer-note removal always on (the setting was dropped, and an old `removePeerNotes` key in a settings file is ignored) and made erasing or replacing a digit restore the notes it removed.

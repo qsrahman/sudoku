@@ -50,8 +50,6 @@ bool showSettingsDialog(wxWindow* parent, Settings& settings) {
                                "Mark digits that repeat in a row, column or box");
     auto* incorrect = addCheck("Mark incorrect entries", settings.checkIncorrect,
                                "Mark entries that differ from the solution. Mistakes are counted either way");
-    auto* peerNotes = addCheck("Remove entered digit from notes of related cells", settings.removePeerNotes,
-                               "When you enter a digit, clear it from pencil marks in its row, column and box");
     auto* timer = addCheck("Show timer", settings.showTimer, "The clock keeps running when hidden");
     auto* confirm = addCheck("Confirm before abandoning or restarting a game", settings.confirmAbandon,
                              "Ask before a new game or restart discards your progress");
@@ -69,7 +67,6 @@ bool showSettingsDialog(wxWindow* parent, Settings& settings) {
     settings.mistakeLimit = limit->GetValue();
     settings.highlightConflicts = conflicts->GetValue();
     settings.checkIncorrect = incorrect->GetValue();
-    settings.removePeerNotes = peerNotes->GetValue();
     settings.showTimer = timer->GetValue();
     settings.confirmAbandon = confirm->GetValue();
     return true;

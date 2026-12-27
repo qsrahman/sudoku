@@ -195,7 +195,6 @@ TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings
     stored.settings.highlightConflicts = false;
     stored.settings.checkIncorrect = true;
     stored.settings.mistakeLimit = 3;
-    stored.settings.removePeerNotes = true;
     stored.settings.showTimer = false;
     stored.settings.confirmAbandon = false;
     stored.window = WindowGeometry{ -20, 40, 900, 700 };

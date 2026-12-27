@@ -83,6 +83,7 @@ void GameController::clearHistory() {
     hint_.reset();
     lastCountedHint_.reset();
     eliminated_ = {};
+    removedNotes_ = {};
     undo_.clear();
     redo_.clear();
     lockedDigit_ = 0;
@@ -188,16 +189,23 @@ bool GameController::enterValue(int cell, int digit) {
     recordEdit();
 
     if (state.playerValues[sz(cell)] == digit) {  // typing the same digit again clears the cell
-        state.playerValues[sz(cell)] = 0;
+        clearValue(cell);
         return true;
+    }
+    if (state.playerValues[sz(cell)] != 0) {
+        clearValue(cell);  // the replaced digit's notes come back before the new digit removes its own
     }
 
     const CandidateMask bit = digitMask(digit);
     state.playerValues[sz(cell)] = static_cast<std::uint8_t>(digit);
     state.notes[sz(cell)] = 0;
-    if (rules_.removePeerNotes) {
-        for (const int peer : peersOf(cell)) {
-            state.notes[sz(peer)] = static_cast<CandidateMask>(state.notes[sz(peer)] & ~bit);
+    // The digit leaves its peers' notes; remember where it was, so that clearing the cell can put it back.
+    removedNotes_[sz(cell)].reset();
+    for (const int peer : peersOf(cell)) {
+        CandidateMask& notes = state.notes[sz(peer)];
+        if ((notes & bit) != 0) {
+            notes = static_cast<CandidateMask>(notes & ~bit);
+            removedNotes_[sz(cell)].set(sz(peer));
         }
     }
 
@@ -218,6 +226,22 @@ bool GameController::enterValue(int cell, int digit) {
     return true;
 }
 
+// Empties a player cell and gives its digit back to the notes it was removed from, where it is still a
+// possible candidate. removedNotes_ is kept: undo can bring the value back, and a later clear then restores
+// the same notes. It is not saved, so a restored game restores nothing.
+void GameController::clearValue(int cell) {
+    GameState& state = *game_;
+    const CandidateMask bit = digitMask(state.playerValues[sz(cell)]);
+    state.playerValues[sz(cell)] = 0;
+    const Board board = currentBoard();
+    for (const int peer : peersOf(cell)) {
+        if (removedNotes_[sz(cell)].test(sz(peer)) && state.playerValues[sz(peer)] == 0 &&
+            (candidates(board, peer) & bit) != 0 && (eliminated_[sz(peer)] & bit) == 0) {
+            state.notes[sz(peer)] = static_cast<CandidateMask>(state.notes[sz(peer)] | bit);
+        }
+    }
+}
+
 bool GameController::toggleNote(int cell, int digit) {
     if (!isActive() || !isValidCell(cell) || !isValidDigit(digit) || isClue(cell) ||
         game_->playerValues[sz(cell)] != 0) {
@@ -235,7 +259,7 @@ bool GameController::eraseCell(int cell) {
     GameState& state = *game_;
     if (state.playerValues[sz(cell)] != 0) {
         recordEdit();
-        state.playerValues[sz(cell)] = 0;
+        clearValue(cell);
         return true;
     }
     if (state.notes[sz(cell)] != 0) {

@@ -47,7 +47,6 @@ StoredSettings SettingsManager::load() const {
     }
     readBool(doc, "highlightConflicts", s.highlightConflicts);
     readBool(doc, "checkIncorrect", s.checkIncorrect);
-    readBool(doc, "removePeerNotes", s.removePeerNotes);
     readBool(doc, "showTimer", s.showTimer);
     readBool(doc, "confirmAbandon", s.confirmAbandon);
     if (const auto it = doc.find("mistakeLimit");
@@ -91,7 +90,6 @@ bool SettingsManager::save(const StoredSettings& stored) const {
     doc["highlightConflicts"] = s.highlightConflicts;
     doc["checkIncorrect"] = s.checkIncorrect;
     doc["mistakeLimit"] = s.mistakeLimit;
-    doc["removePeerNotes"] = s.removePeerNotes;
     doc["showTimer"] = s.showTimer;
     doc["confirmAbandon"] = s.confirmAbandon;
     if (stored.window) {

@@ -365,7 +365,6 @@ void MainFrame::openSettings() {
 void MainFrame::applySettings() {
     GameRules rules;
     rules.mistakeLimit = settings_.mistakeLimit;
-    rules.removePeerNotes = settings_.removePeerNotes;
     controller_.setRules(rules);
     panel_->setDisplayOptions({ settings_.highlightConflicts, settings_.checkIncorrect });
     panel_->setTimerVisible(settings_.showTimer);

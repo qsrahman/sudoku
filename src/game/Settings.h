@@ -13,7 +13,6 @@ struct Settings {
     bool highlightConflicts = true;
     bool checkIncorrect = false;  // display only: mistakes are always counted
     int mistakeLimit = 0;         // 0 = unlimited
-    bool removePeerNotes = true;
     bool showTimer = true;
     bool confirmAbandon = true;
 

@@ -18,8 +18,6 @@ struct GameRules {
     // 0 = unlimited. Checked when a mistake is counted, so lowering it mid-game does not fail a game by
     // itself.
     int mistakeLimit = 0;
-    // When a value is entered, remove that digit from the notes of the cell's peers.
-    bool removePeerNotes = false;
 };
 
 // Owns the active game and enforces its rules. It does not depend on wxWidgets, and every mutating
@@ -169,6 +167,7 @@ private:
     void clearHistory();  // forgets undo/redo, everything about hints and the picked digit
 
     Board hintBoard() const;
+    void clearValue(int cell);
 
     NowFn now_;
     GameRules rules_;
@@ -177,6 +176,8 @@ private:
     // Candidates ruled out by applied elimination hints. Deductions use only correct values, so these stay
     // true of the solution whatever the player does next.
     std::array<CandidateMask, kCellCount> eliminated_{};
+    // For each cell the player filled: the peers whose notes lost its digit (see clearValue()).
+    std::array<std::bitset<kCellCount>, kCellCount> removedNotes_{};
     std::optional<GameState> game_;
     bool notesMode_ = false;
     bool digitLock_ = false;

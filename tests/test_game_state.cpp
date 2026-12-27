@@ -225,45 +225,85 @@ TEST_CASE("notes and values stay separate", "[game][notes]") {
     }
 }
 
-TEST_CASE("automatic peer-note cleanup follows the rule setting", "[game][notes]") {
+TEST_CASE("entering a digit removes it from its peers' notes, and clearing it puts it back", "[game][notes]") {
     Fixture f;
-    const int sameRow = 3;                      // row 0
-    const int sameColumn = cellIndex(3, kCell);  // column 2, empty in the puzzle
-    const int emptyInBox = cellIndex(2, 0);      // row 2 col 0: empty, box 0
-    const int unrelated = cellIndex(4, 1);       // empty; shares no unit with cell 2
-    REQUIRE_FALSE(f.game.isClue(sameColumn));
-    REQUIRE_FALSE(f.game.isClue(emptyInBox));
+    // One peer in each unit of cell 2 where a 4 is still possible, so that a restored 4 is a genuine candidate
+    // (the 9 is just a second note to leave alone).
+    const auto peerWhere = [&](auto inUnit) {
+        for (const int peer : peersOf(kCell)) {
+            const CandidateMask open = candidates(f.game.currentBoard(), peer);
+            if (inUnit(peer) && (open & digitMask(4)) != 0) {
+                return peer;
+            }
+        }
+        FAIL("no suitable peer");
+        return -1;
+    };
+    const int sameRow = peerWhere([](int c) { return rowOf(c) == rowOf(kCell); });
+    const int sameColumn = peerWhere([](int c) { return colOf(c) == colOf(kCell); });
+    const int emptyInBox = peerWhere([](int c) { return boxOf(c) == boxOf(kCell) && rowOf(c) != rowOf(kCell) &&
+                                                         colOf(c) != colOf(kCell); });
+    const int unrelated = cellIndex(4, 1);  // empty; shares no unit with cell 2
     REQUIRE_FALSE(f.game.isClue(unrelated));
     for (const int cell : { sameRow, sameColumn, emptyInBox, unrelated }) {
         f.game.toggleNote(cell, 4);
         f.game.toggleNote(cell, 9);
     }
-
-    SECTION("off: peers keep their notes") {
-        f.game.enterValue(kCell, 4);
-        for (const int cell : { sameRow, sameColumn, emptyInBox, unrelated }) {
-            REQUIRE(f.state().notes[static_cast<std::size_t>(cell)] ==
-                    (digitMask(4) | digitMask(9)));
-        }
-    }
-    SECTION("on: the digit leaves every peer's notes and only theirs") {
-        GameRules rules;
-        rules.removePeerNotes = true;
-        f.game.setRules(rules);
-        f.game.enterValue(kCell, 4);
+    const auto notesAt = [&](int cell) { return f.state().notes[static_cast<std::size_t>(cell)]; };
+    const auto peersLoseTheFour = [&] {
         for (const int cell : { sameRow, sameColumn, emptyInBox }) {
-            REQUIRE(f.state().notes[static_cast<std::size_t>(cell)] == digitMask(9));
+            REQUIRE(notesAt(cell) == digitMask(9));
         }
-        REQUIRE(f.state().notes[static_cast<std::size_t>(unrelated)] ==
-                (digitMask(4) | digitMask(9)));
+        REQUIRE(notesAt(unrelated) == (digitMask(4) | digitMask(9)));
+    };
+    const auto allNotesBack = [&] {
+        for (const int cell : { sameRow, sameColumn, emptyInBox, unrelated }) {
+            REQUIRE(notesAt(cell) == (digitMask(4) | digitMask(9)));
+        }
+    };
 
-        // Undo brings the peers' notes back along with the value.
+    f.game.enterValue(kCell, 4);
+    SECTION("the digit leaves every peer's notes and only theirs") {
+        peersLoseTheFour();
+    }
+    SECTION("undo brings the peers' notes back along with the value") {
         REQUIRE(f.game.undo());
         REQUIRE(f.game.valueAt(kCell) == 0);
+        allNotesBack();
+    }
+    SECTION("erasing the digit restores the notes it removed") {
+        REQUIRE(f.game.eraseCell(kCell));
+        allNotesBack();
+        // Undo of the erase and a second erase keep the same result.
+        REQUIRE(f.game.undo());
+        peersLoseTheFour();
+        REQUIRE(f.game.eraseCell(kCell));
+        allNotesBack();
+    }
+    SECTION("typing the same digit again restores them too") {
+        f.game.enterValue(kCell, 4);
+        allNotesBack();
+    }
+    SECTION("replacing the digit restores the old one and removes the new one") {
+        f.game.enterValue(kCell, 9);
         for (const int cell : { sameRow, sameColumn, emptyInBox }) {
-            REQUIRE(f.state().notes[static_cast<std::size_t>(cell)] ==
-                    (digitMask(4) | digitMask(9)));
+            REQUIRE(notesAt(cell) == digitMask(4));
         }
+    }
+    SECTION("a note the player had already removed stays removed") {
+        f.game.eraseCell(kCell);
+        f.game.toggleNote(sameRow, 4);  // the player drops the 4 by hand
+        f.game.enterValue(kCell, 4);
+        f.game.eraseCell(kCell);
+        REQUIRE(notesAt(sameRow) == digitMask(9));
+    }
+    SECTION("a candidate another digit now rules out is not restored") {
+        // A 4 elsewhere in sameRow's row, so the 4 is no longer possible there once cell 2 is cleared.
+        const int other = cellIndex(rowOf(sameRow), colOf(sameRow) == 8 ? 7 : 8);
+        REQUIRE_FALSE(f.game.isClue(other));
+        f.game.enterValue(other, 4);
+        f.game.eraseCell(kCell);
+        REQUIRE((notesAt(sameRow) & digitMask(4)) == 0);
     }
 }
 
@@ -458,11 +498,12 @@ TEST_CASE("undo and redo restore values and notes only", "[game][undo]") {
         REQUIRE(f.state().hints == 1);
     }
     SECTION("values and notes are restored together") {
+        f.game.toggleNote(kCell, 5);
         f.game.enterValue(kCell, 4);  // clears the cell-2 note
         REQUIRE(f.state().notes[kCell] == 0);
         f.game.undo();
         REQUIRE(f.game.valueAt(kCell) == 0);
-        REQUIRE(f.state().notes[kCell] == digitMask(1));
+        REQUIRE(f.state().notes[kCell] == digitMask(5));
     }
     SECTION("starting or restarting clears the history") {
         f.game.restart();

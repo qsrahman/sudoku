@@ -188,7 +188,7 @@ The default new-game difficulty should be Easy unless changed in settings.
 - Support manual candidate entry and removal.
 - Provide a notes-mode toggle.
 - Provide an optional automatic candidate calculation action.
-- Provide an optional setting to remove an entered digit from peer-cell notes.
+- Entering a digit removes it from the notes of the cell's peers (its row, column and box). Erasing the digit, typing it again, or replacing it with another digit puts it back into exactly the notes it was removed from, unless it is no longer a possible candidate there (another cell in that unit now holds it, or an applied hint ruled it out). The memory of what was removed is not saved, so after a game is restored, erasing a digit restores nothing. Undo and redo move values and notes together as before.
 - Automatic candidate calculation must not silently overwrite manually entered final values.
 
 Represent the candidate set with a 9-bit mask or another compact, well-defined value type.
@@ -545,11 +545,10 @@ Provide these settings:
 - Conflict highlighting on/off.
 - Automatic incorrect-entry checking on/off.
 - Mistake limit; zero means unlimited.
-- Automatic removal of entered digits from peer notes on/off.
 - Timer visibility on/off.
 - Confirm before abandoning or restarting a game.
 
-Use sensible defaults: Easy difficulty, System theme, conflict highlighting enabled, automatic incorrect-entry checking disabled, unlimited mistakes, and automatic peer-note removal enabled. Users may change these defaults.
+Use sensible defaults: Easy difficulty, System theme, conflict highlighting enabled, automatic incorrect-entry checking disabled and unlimited mistakes. Users may change these defaults.
 
 ## 16. Performance and Concurrency
 
