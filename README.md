@@ -7,6 +7,8 @@ specification and [PLAN.md](PLAN.md) for the development phases and progress.
 completion/failure dialogs, automatic saving (your game resumes paused at launch), persisted settings, light/dark themes and a Statistics
 dialog.
 
+![The Sudoku game in the dark theme, with pencil notes and a selected cell](docs/screenshot.png)
+
 ## Requirements
 
 | Dependency | Version | How it is provided |
