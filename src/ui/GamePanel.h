@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 
 #include <wx/bmpbndl.h>
 #include <wx/panel.h>
@@ -49,6 +50,14 @@ public:
 
 private:
     void buildControls();
+    void buildHeader();
+    void buildClock();
+    void buildNumberPad();
+    void buildActions();
+    void buildNewGameAndNote();
+    void bindAction(wxWindow* button, std::function<void()> action, const wxEventTypeTag<wxCommandEvent>& type,
+                    bool notify = true);
+    wxBitmapButton* makeIconButton(const wxString& tip);
     // Redraws the icons and digit labels in the current palette's colours.
     void applyButtonColours();
     void updateDigitLabels();

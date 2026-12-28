@@ -1,6 +1,7 @@
 #include "ui/GamePanel.h"
 
 #include <algorithm>
+#include <functional>
 
 #include <string>
 
@@ -87,27 +88,40 @@ GamePanel::GamePanel(wxWindow* parent, GameController& controller)
 }
 
 void GamePanel::buildControls() {
-    const int spacing = FromDIP(kSpacingDip);
-    const int gap = FromDIP(kGapDip);
     controls_ = new wxBoxSizer(wxVERTICAL);
-    // Runs the action, redraws through the frame, and returns the keyboard to the board.
-    const auto act = [this](wxWindow* button, auto action, const auto& type) {
-        button->Bind(type, [this, action](wxCommandEvent&) {
-            action();
-            notifyChanged();
-            focusBoard();
-        });
-    };
-    const auto iconButton = [this](const wxString& tip) {
-        // The bitmap is set by applyButtonColours.
-        auto* button = new wxBitmapButton();
-        button->Create(this, wxID_ANY, wxBitmapBundle());
-        button->SetToolTip(tip);
-        button->SetMinSize(FromDIP(wxSize(40, 36)));
-        return button;
-    };
+    buildHeader();
+    buildClock();
+    buildNumberPad();
+    buildActions();
+    buildNewGameAndNote();
+    controls_->SetMinSize(FromDIP(wxSize(kColumnWidthDip, -1)));
+    body_->Add(controls_, wxSizerFlags().Expand().Border(wxALL, FromDIP(kSpacingDip)));
+}
 
-    // Difficulty of the next game, statistics and settings.
+// Runs the action, then (unless the action reports its own change) redraws through the frame, and returns the
+// keyboard to the board.
+void GamePanel::bindAction(wxWindow* button, std::function<void()> action, const wxEventTypeTag<wxCommandEvent>& type,
+                           bool notify) {
+    button->Bind(type, [this, action = std::move(action), notify](wxCommandEvent&) {
+        action();
+        if (notify) {
+            notifyChanged();
+        }
+        focusBoard();
+    });
+}
+
+wxBitmapButton* GamePanel::makeIconButton(const wxString& tip) {
+    // The bitmap is set by applyButtonColours.
+    auto* button = new wxBitmapButton();
+    button->Create(this, wxID_ANY, wxBitmapBundle());
+    button->SetToolTip(tip);
+    button->SetMinSize(FromDIP(wxSize(40, 36)));
+    return button;
+}
+
+// Difficulty of the next game, statistics and settings.
+void GamePanel::buildHeader() {
     top_ = new wxBoxSizer(wxHORIZONTAL);
     difficultyChoice_ = new wxChoice(this, wxID_ANY);
     difficultyChoice_->Append(difficultyLabels());
@@ -115,16 +129,18 @@ void GamePanel::buildControls() {
     difficultyChoice_->SetToolTip("Difficulty of the next game");
     top_->Add(difficultyChoice_, wxSizerFlags().CenterVertical());
     top_->AddStretchSpacer(1);
-    statsButton_ = iconButton("Show your statistics");
-    settingsButton_ = iconButton("Open settings");
+    statsButton_ = makeIconButton("Show your statistics");
+    settingsButton_ = makeIconButton("Open settings");
     for (wxBitmapButton* button : { statsButton_, settingsButton_ }) {
-        top_->Add(button, wxSizerFlags().CenterVertical().Border(wxLEFT, gap));
+        top_->Add(button, wxSizerFlags().CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
     }
     statsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(ID_SHOW_STATISTICS); });
     settingsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(wxID_PREFERENCES); });
-    controls_->Add(top_, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    controls_->Add(top_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(kSpacingDip)));
+}
 
-    // Time, counters and status, with pause beside them.
+// Time, counters and status, with pause beside them.
+void GamePanel::buildClock() {
     auto* clock = new wxBoxSizer(wxHORIZONTAL);
     auto* info = new wxBoxSizer(wxVERTICAL);
     timeLabel_ = new wxStaticText(this, wxID_ANY, "0:00");
@@ -139,24 +155,29 @@ void GamePanel::buildControls() {
     info->Add(countersLabel_);
     info->Add(statusLabel_);
     clock->Add(info, wxSizerFlags(1).CenterVertical());
-    pauseButton_ = iconButton("Pause or resume the game");
-    act(pauseButton_, [this] { controller_.togglePause(); }, wxEVT_BUTTON);
+    pauseButton_ = makeIconButton("Pause or resume the game");
+    bindAction(pauseButton_, [this] { controller_.togglePause(); }, wxEVT_BUTTON);
     clock->Add(pauseButton_, wxSizerFlags().CenterVertical());
-    controls_->Add(clock, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    controls_->Add(clock, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(kSpacingDip)));
+}
 
-    // Number pad. The labels (digit and how many are left) are set by updateDigitLabels.
+// The labels (digit and how many are left) are set by updateDigitLabels.
+void GamePanel::buildNumberPad() {
+    const int gap = FromDIP(kGapDip);
     pad_ = new wxGridSizer(3, 3, gap, gap);
     for (int digit = 1; digit <= 9; ++digit) {
         auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d\n", digit));
         button->SetMinSize(FromDIP(wxSize(36, 52)));
-        act(button, [this, digit] { controller_.pressDigit(digit); }, wxEVT_BUTTON);
+        bindAction(button, [this, digit] { controller_.pressDigit(digit); }, wxEVT_BUTTON);
         digitButtons_[sz(digit - 1)] = button;
         pad_->Add(button, wxSizerFlags().Expand());
     }
     // Extra room below, to set the digit keys apart from the actions.
-    controls_->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, 2 * spacing));
+    controls_->Add(pad_, wxSizerFlags().Expand().Border(wxBOTTOM, 2 * FromDIP(kSpacingDip)));
+}
 
-    // Actions.
+void GamePanel::buildActions() {
+    const int gap = FromDIP(kGapDip);
     auto* tools = new wxBoxSizer(wxVERTICAL);
     auto* primary = new wxGridSizer(1, 4, 0, gap);
     // Columns as wide as their labels need: "Fill notes" does not fit an equal share.
@@ -164,53 +185,42 @@ void GamePanel::buildControls() {
     for (std::size_t column = 0; column < 4; ++column) {
         secondary->AddGrowableCol(column);
     }
-    const auto add = [this](wxGridSizer* row, auto* button, const wxString& tip) {
+    const auto add = [this](wxGridSizer* row, auto* button, const wxString& tip, int width) {
         button->SetToolTip(tip);
-        button->SetMinSize(FromDIP(wxSize(44, -1)));
+        button->SetMinSize(FromDIP(wxSize(width, -1)));
         row->Add(button, wxSizerFlags().Expand());
         return button;
     };
-    undoButton_ = add(primary, new wxButton(this, wxID_ANY, "Undo"), "Undo the last change");
+    undoButton_ = add(primary, new wxButton(this, wxID_ANY, "Undo"), "Undo the last change", 44);
     eraseButton_ = add(primary, new wxButton(this, wxID_ANY, "Erase"),
-                       "Clear the selected cell (Backspace or Delete)");
+                       "Clear the selected cell (Backspace or Delete)", 44);
     notesButton_ = add(primary, new wxToggleButton(this, wxID_ANY, "Notes"),
-                       "Notes mode (N): digits add or remove pencil marks");
+                       "Notes mode (N): digits add or remove pencil marks", 44);
     hintButton_ = add(primary, new wxButton(this, wxID_ANY, "Hint"),
-                      "Show the next logical step (H); press again to apply it");
-    const auto addNarrow = [this, secondary](auto* button, const wxString& tip, int width = 56) {
-        button->SetToolTip(tip);
-        button->SetMinSize(FromDIP(wxSize(width, -1)));
-        secondary->Add(button, wxSizerFlags().Expand());
-        return button;
-    };
-    redoButton_ = addNarrow(new wxButton(this, wxID_ANY, "Redo"), "Redo the change you undid");
-    fillNotesButton_ = addNarrow(new wxButton(this, wxID_ANY, "Fill notes"),
-                                 "Fill every empty cell's notes with its possible digits", 84);
-    revealButton_ = addNarrow(new wxButton(this, wxID_ANY, "Reveal"),
-                              "Fill the selected cell with its solution digit");
-    lockButton_ = addNarrow(new wxToggleButton(this, wxID_ANY, "Lock"),
-                            "Lock a digit (L): pick it, then click cells to enter it");
-    act(undoButton_, [this] { controller_.undo(); }, wxEVT_BUTTON);
-    act(lockButton_, [this] { controller_.toggleDigitLock(); }, wxEVT_TOGGLEBUTTON);
-    act(eraseButton_, [this] { controller_.eraseSelected(); }, wxEVT_BUTTON);
-    act(notesButton_, [this] { controller_.toggleNotesMode(); }, wxEVT_TOGGLEBUTTON);
-    act(redoButton_, [this] { controller_.redo(); }, wxEVT_BUTTON);
-    hintButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-        hint();
-        focusBoard();
-    });
-    fillNotesButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-        fillNotes();
-        focusBoard();
-    });
-    revealButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-        revealValue();
-        focusBoard();
-    });
+                      "Show the next logical step (H); press again to apply it", 44);
+    redoButton_ = add(secondary, new wxButton(this, wxID_ANY, "Redo"), "Redo the change you undid", 56);
+    fillNotesButton_ = add(secondary, new wxButton(this, wxID_ANY, "Fill notes"),
+                           "Fill every empty cell's notes with its possible digits", 84);
+    revealButton_ = add(secondary, new wxButton(this, wxID_ANY, "Reveal"),
+                        "Fill the selected cell with its solution digit", 56);
+    lockButton_ = add(secondary, new wxToggleButton(this, wxID_ANY, "Lock"),
+                      "Lock a digit (L): pick it, then click cells to enter it", 56);
+    bindAction(undoButton_, [this] { controller_.undo(); }, wxEVT_BUTTON);
+    bindAction(lockButton_, [this] { controller_.toggleDigitLock(); }, wxEVT_TOGGLEBUTTON);
+    bindAction(eraseButton_, [this] { controller_.eraseSelected(); }, wxEVT_BUTTON);
+    bindAction(notesButton_, [this] { controller_.toggleNotesMode(); }, wxEVT_TOGGLEBUTTON);
+    bindAction(redoButton_, [this] { controller_.redo(); }, wxEVT_BUTTON);
+    // These report their own change.
+    bindAction(hintButton_, [this] { hint(); }, wxEVT_BUTTON, false);
+    bindAction(fillNotesButton_, [this] { fillNotes(); }, wxEVT_BUTTON, false);
+    bindAction(revealButton_, [this] { revealValue(); }, wxEVT_BUTTON, false);
     tools->Add(primary, wxSizerFlags(4).Expand());
     tools->Add(secondary, wxSizerFlags(4).Expand().Border(wxTOP, gap));
-    controls_->Add(tools, wxSizerFlags().Expand().Border(wxBOTTOM, spacing));
+    controls_->Add(tools, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(kSpacingDip)));
+}
 
+// "New game", and the line below it that says what the shown hint or the current mode does.
+void GamePanel::buildNewGameAndNote() {
     newGameButton_ = new wxButton(this, wxID_ANY, "New game");
     newGameButton_->SetToolTip("Start a new game at the selected difficulty");
     newGameButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -222,10 +232,7 @@ void GamePanel::buildControls() {
     controls_->Add(newGameButton_, wxSizerFlags().Expand());
 
     noteLabel_ = new wxStaticText(this, wxID_ANY, "");
-    controls_->Add(noteLabel_, wxSizerFlags().Expand().Border(wxTOP, gap));
-
-    controls_->SetMinSize(FromDIP(wxSize(kColumnWidthDip, -1)));
-    body_->Add(controls_, wxSizerFlags().Expand().Border(wxALL, spacing));
+    controls_->Add(noteLabel_, wxSizerFlags().Expand().Border(wxTOP, FromDIP(kGapDip)));
 }
 
 void GamePanel::applyButtonColours() {
