@@ -97,21 +97,23 @@ wxBitmapButton* GamePanel::makeIconButton(const wxString& tip) {
 
 // Difficulty of the next game, statistics and settings.
 void GamePanel::buildHeader() {
-    top_ = new wxBoxSizer(wxHORIZONTAL);
+    auto* top = new wxBoxSizer(wxHORIZONTAL);
     difficultyChoice_ = new wxChoice(this, wxID_ANY);
     difficultyChoice_->Append(difficultyLabels());
     difficultyChoice_->SetSelection(0);
     difficultyChoice_->SetToolTip("Difficulty of the next game");
-    top_->Add(difficultyChoice_, wxSizerFlags().CenterVertical());
-    top_->AddStretchSpacer(1);
+    top->Add(difficultyChoice_, wxSizerFlags().CenterVertical());
+    headerSpacer_ = top->AddStretchSpacer(1);
+    newGameBeside_ = new wxBoxSizer(wxHORIZONTAL);
+    besideItem_ = top->Add(newGameBeside_, wxSizerFlags(0).CenterVertical());
     statsButton_ = makeIconButton("Show your statistics");
     settingsButton_ = makeIconButton("Open settings");
     for (wxBitmapButton* button : { statsButton_, settingsButton_ }) {
-        top_->Add(button, wxSizerFlags().CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
+        top->Add(button, wxSizerFlags().CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
     }
     statsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(ID_SHOW_STATISTICS); });
     settingsButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { sendMenuCommand(wxID_PREFERENCES); });
-    controls_->Add(top_, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(kSpacingDip)));
+    controls_->Add(top, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(kSpacingDip)));
 }
 
 // Time, counters and status, with pause beside them.
@@ -204,7 +206,9 @@ void GamePanel::buildNewGameAndNote() {
         event.SetInt(static_cast<int>(selectedDifficulty()));
         ProcessWindowEvent(event);
     });
-    controls_->Add(newGameButton_, wxSizerFlags().Expand());
+    newGameBelow_ = new wxBoxSizer(wxVERTICAL);
+    newGameBelow_->Add(newGameButton_, wxSizerFlags().Expand());
+    controls_->Add(newGameBelow_, wxSizerFlags().Expand());
 
     noteLabel_ = new wxStaticText(this, wxID_ANY, "");
     controls_->Add(noteLabel_, wxSizerFlags().Expand().Border(wxTOP, FromDIP(kGapDip)));
@@ -241,36 +245,42 @@ void GamePanel::updateStateIcons(bool force) {
 }
 
 void GamePanel::updateDigitLabels() {
+    const bool lock = controller_.digitLock();
     const CandidateMask playable = controller_.playableDigits();
+    const char* tipFormat = lock ? "Pick %d, then click cells (right-click for a note)"
+                                 : "Enter %d (or add it as a note in notes mode)";
     for (int digit = 1; digit <= 9; ++digit) {
         wxButton* button = digitButtons_[sz(digit - 1)];
         const int left = controller_.game() ? controller_.remaining(digit) : 9;
         const bool locked = controller_.lockedDigit() == digit;
         // Dimmed, but still usable: all nine are placed, or the selected cell's units already hold it.
-        const bool dimmed = left == 0 || (!controller_.digitLock() && (playable & digitMask(digit)) == 0);
+        const bool dimmed = left == 0 || (!lock && (playable & digitMask(digit)) == 0);
         // A disabled button greys its own text, but not a colour given in the markup.
-        const wxString colour =
-            button->IsThisEnabled()
-                ? " foreground='" +
-                      (dimmed ? palette_.dimmedDigit : palette_.accent).GetAsString(wxC2S_HTML_SYNTAX) + "'"
-                : wxString();
-        // Below the board a key is too narrow for more than the count.
-        wxString caption = left == 0 ? wxString::FromUTF8("\xE2\x9C\x93")
-                                     : wxString::Format("%d%s", left, wide_ ? " left" : "");
-        if (locked && left > 0) {  // the underline still marks a finished digit as locked
-            caption = wide_ ? wxString("locked") : wxString::FromUTF8("\xE2\x97\x8F");
+        wxString colour;
+        if (button->IsThisEnabled()) {
+            const wxColour& ink = dimmed ? palette_.dimmedDigit : palette_.accent;
+            colour = " foreground='" + ink.GetAsString(wxC2S_HTML_SYNTAX) + "'";
         }
-        const wxString tip = wxString::Format(controller_.digitLock()
-                                                  ? "Pick %d, then click cells (right-click for a note)"
-                                                  : "Enter %d (or add it as a note in notes mode)",
-                                              digit);
+        const wxString tip = wxString::Format(tipFormat, digit);
         if (button->GetToolTipText() != tip) {
             button->SetToolTip(tip);
         }
         button->SetLabelMarkup(wxString::Format("<span size='x-large'%s>%s%d%s</span>\n<span size='small'>%s</span>",
                                                 colour, locked ? "<u>" : "", digit, locked ? "</u>" : "",
-                                                caption));
+                                                digitCaption(left, locked)));
     }
+}
+
+// The small line under a digit: how many are left, a check once all are placed, or that it is the locked one.
+// Below the board a key is too narrow for more than the count.
+wxString GamePanel::digitCaption(int left, bool locked) const {
+    if (locked && left > 0) {  // the underline still marks a finished digit as locked
+        return wide_ ? wxString("locked") : wxString::FromUTF8("\xE2\x97\x8F");
+    }
+    if (left == 0) {
+        return wxString::FromUTF8("\xE2\x9C\x93");
+    }
+    return wxString::Format("%d%s", left, wide_ ? " left" : "");
 }
 
 // The header buttons take the same path as their menu items.
@@ -349,13 +359,15 @@ void GamePanel::arrangeControls(bool wide) {
     controls_->GetItem(pad_)->SetBorder(FromDIP(wide ? 2 * kSpacingDip : kSpacingDip));
 
     // "New game" moves up beside the difficulty, leaving the height to the board.
-    controls_->Detach(newGameButton_) || top_->Detach(newGameButton_);
+    wxBoxSizer* from = wide ? newGameBeside_ : newGameBelow_;
+    from->Detach(newGameButton_);
     if (wide) {
-        controls_->Insert(controls_->GetItemCount() - 1, newGameButton_, wxSizerFlags().Expand());
+        newGameBelow_->Add(newGameButton_, wxSizerFlags().Expand());
     } else {
-        top_->Insert(2, newGameButton_, wxSizerFlags(1).CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
+        newGameBeside_->Add(newGameButton_, wxSizerFlags(1).CenterVertical().Border(wxLEFT, FromDIP(kGapDip)));
     }
-    top_->GetItem(static_cast<std::size_t>(1))->SetProportion(wide ? 1 : 0);
+    headerSpacer_->SetProportion(wide ? 1 : 0);
+    besideItem_->SetProportion(wide ? 0 : 1);
     controls_->SetMinSize(FromDIP(wxSize(wide ? kColumnWidthDip : -1, -1)));
 }
 

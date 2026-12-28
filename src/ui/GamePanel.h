@@ -5,6 +5,7 @@
 
 #include <wx/bmpbndl.h>
 #include <wx/panel.h>
+#include <wx/sizer.h>
 
 #include "game/GameController.h"
 #include "ui/SudokuBoardPanel.h"
@@ -61,6 +62,7 @@ private:
     // Redraws the icons and digit labels in the current palette's colours.
     void applyButtonColours();
     void updateDigitLabels();
+    wxString digitCaption(int left, bool locked) const;
     wxString statusText() const;
     wxString noteText() const;
     // Shows the pause/play and notes icons for the current state. Only touches a button whose icon changed,
@@ -76,7 +78,11 @@ private:
     SudokuBoardPanel* board_ = nullptr;
     wxBoxSizer* body_ = nullptr;
     wxBoxSizer* controls_ = nullptr;
-    wxBoxSizer* top_ = nullptr;
+    // "New game" sits in one of two slots, which are empty (and take no room) while it is in the other.
+    wxBoxSizer* newGameBelow_ = nullptr;   // under the buttons, in the wide arrangement
+    wxBoxSizer* newGameBeside_ = nullptr;  // beside the difficulty, in the stacked one
+    wxSizerItem* headerSpacer_ = nullptr;  // the header's stretch space, and the slot beside the difficulty:
+    wxSizerItem* besideItem_ = nullptr;    // whichever of the two is not empty takes the spare width
     wxGridSizer* pad_ = nullptr;
     bool wide_ = true;
     wxChoice* difficultyChoice_ = nullptr;
