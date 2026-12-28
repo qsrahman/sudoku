@@ -46,9 +46,23 @@ bool hasCandidate(const CandidateGrid& grid, int cell, CandidateMask bit) {
     return isEmptyCell(grid, cell) && (candidatesAt(grid, cell) & bit) != 0;
 }
 
+// Some of the cells of one unit, kept inline: the finders build one per unit and digit, and a heap allocation
+// each would dominate the time puzzle generation spends here.
+struct UnitCells {
+    std::array<int, kBoardSize> items{};
+    int count = 0;
+
+    void push_back(int cell) { items[sz(count++)] = cell; }
+    const int* begin() const { return items.data(); }
+    const int* end() const { return items.data() + count; }
+    std::size_t size() const { return sz(count); }
+    int front() const { return items[0]; }
+    bool operator==(const UnitCells& other) const { return std::equal(begin(), end(), other.begin(), other.end()); }
+};
+
 // Cells of a unit that still have `bit` as a candidate.
-std::vector<int> cellsWithCandidate(const CandidateGrid& grid, int unit, CandidateMask bit) {
-    std::vector<int> cells;
+UnitCells cellsWithCandidate(const CandidateGrid& grid, int unit, CandidateMask bit) {
+    UnitCells cells;
     for (const int cell : kUnits[sz(unit)]) {
         if (hasCandidate(grid, cell, bit)) {
             cells.push_back(cell);
@@ -77,12 +91,12 @@ std::optional<Deduction> findHiddenSingle(const CandidateGrid& grid) {
     for (int unit = 0; unit < kUnitCount; ++unit) {
         for (int digit = 1; digit <= kBoardSize; ++digit) {
             const CandidateMask bit = digitMask(digit);
-            const std::vector<int> cells = cellsWithCandidate(grid, unit, bit);
+            const UnitCells cells = cellsWithCandidate(grid, unit, bit);
             if (cells.size() == 1) {
                 Deduction d;
                 d.technique = Technique::HiddenSingle;
                 d.unit = unit;
-                d.cells = cells;
+                d.cells.assign(cells.begin(), cells.end());
                 d.digits = bit;
                 d.placeCell = cells.front();
                 d.placeDigit = digit;
@@ -100,7 +114,7 @@ std::optional<Deduction> findPointing(const CandidateGrid& grid) {
         const int unit = kFirstBoxUnit + boxIndex;
         for (int digit = 1; digit <= kBoardSize; ++digit) {
             const CandidateMask bit = digitMask(digit);
-            const std::vector<int> cells = cellsWithCandidate(grid, unit, bit);
+            const UnitCells cells = cellsWithCandidate(grid, unit, bit);
             if (cells.size() < 2) {
                 continue;
             }
@@ -117,7 +131,7 @@ std::optional<Deduction> findPointing(const CandidateGrid& grid) {
             Deduction d;
             d.technique = Technique::Pointing;
             d.unit = unit;
-            d.cells = cells;
+            d.cells.assign(cells.begin(), cells.end());
             d.digits = bit;
             for (const int cell : kUnits[sz(line)]) {
                 if (boxOf(cell) != boxIndex && hasCandidate(grid, cell, bit)) {
@@ -138,7 +152,7 @@ std::optional<Deduction> findBoxLineReduction(const CandidateGrid& grid) {
     for (int unit = 0; unit < kFirstBoxUnit; ++unit) {
         for (int digit = 1; digit <= kBoardSize; ++digit) {
             const CandidateMask bit = digitMask(digit);
-            const std::vector<int> cells = cellsWithCandidate(grid, unit, bit);
+            const UnitCells cells = cellsWithCandidate(grid, unit, bit);
             if (cells.size() < 2) {
                 continue;
             }
@@ -149,7 +163,7 @@ std::optional<Deduction> findBoxLineReduction(const CandidateGrid& grid) {
             Deduction d;
             d.technique = Technique::BoxLineReduction;
             d.unit = unit;
-            d.cells = cells;
+            d.cells.assign(cells.begin(), cells.end());
             d.digits = bit;
             for (const int cell : kUnits[sz(kFirstBoxUnit + box)]) {
                 const bool inLine = unit < kFirstColumnUnit ? rowOf(cell) == unit
@@ -216,7 +230,7 @@ std::optional<Deduction> findNakedPair(const CandidateGrid& grid) {
 // hold nothing else.
 std::optional<Deduction> findHiddenPair(const CandidateGrid& grid) {
     for (int unit = 0; unit < kUnitCount; ++unit) {
-        std::array<std::vector<int>, kBoardSize> where;
+        std::array<UnitCells, kBoardSize> where;
         for (int digit = 1; digit <= kBoardSize; ++digit) {
             where[sz(digit - 1)] = cellsWithCandidate(grid, unit, digitMask(digit));
         }
@@ -230,7 +244,7 @@ std::optional<Deduction> findHiddenPair(const CandidateGrid& grid) {
                 Deduction d;
                 d.technique = Technique::HiddenPair;
                 d.unit = unit;
-                d.cells = cellsA;
+                d.cells.assign(cellsA.begin(), cellsA.end());
                 d.digits = pair;
                 for (const int cell : cellsA) {
                     const CandidateMask extra = removeDigits(candidatesAt(grid, cell), pair);
