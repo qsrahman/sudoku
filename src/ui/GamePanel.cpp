@@ -150,7 +150,7 @@ void GamePanel::buildControls() {
         auto* button = new wxButton(this, wxID_ANY, wxString::Format("%d\n", digit));
         button->SetMinSize(FromDIP(wxSize(36, 52)));
         act(button, [this, digit] { controller_.pressDigit(digit); }, wxEVT_BUTTON);
-        digitButtons_[static_cast<std::size_t>(digit - 1)] = button;
+        digitButtons_[sz(digit - 1)] = button;
         pad_->Add(button, wxSizerFlags().Expand());
     }
     // Extra room below, to set the digit keys apart from the actions.
@@ -236,22 +236,32 @@ void GamePanel::applyButtonColours() {
     setIcon(settingsButton_, kSettingsIcon);
     setIcon(undoButton_, kUndoIcon);
     setIcon(eraseButton_, kEraseIcon);
-    updateNotesIcon();
     setIcon(hintButton_, kHintIcon);
-    const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
-    setIcon(pauseButton_, paused ? kPlayIcon : kPauseIcon);
+    icons_ = { icon(kPauseIcon, palette_.controlText, *this), icon(kPlayIcon, palette_.controlText, *this),
+               icon(kNotesIcon, palette_.controlText, *this),
+               icon(kNotesIcon, palette_.controlText, *this, true) };
+    updateStateIcons(true);
     updateDigitLabels();
 }
 
 // A filled pencil while notes mode is on: the toggle's own look is only grey when the window is inactive.
-void GamePanel::updateNotesIcon() {
-    notesButton_->SetBitmap(icon(kNotesIcon, palette_.controlText, *this, notesButton_->GetValue()), wxTOP);
+void GamePanel::updateStateIcons(bool force) {
+    const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
+    if (force || paused != showsPlay_) {
+        showsPlay_ = paused;
+        pauseButton_->SetBitmap(paused ? icons_.play : icons_.pause, wxTOP);
+    }
+    const bool notesOn = notesButton_->GetValue();
+    if (force || notesOn != showsNotesOn_) {
+        showsNotesOn_ = notesOn;
+        notesButton_->SetBitmap(notesOn ? icons_.notesOn : icons_.notes, wxTOP);
+    }
 }
 
 void GamePanel::updateDigitLabels() {
     const CandidateMask playable = controller_.playableDigits();
     for (int digit = 1; digit <= 9; ++digit) {
-        wxButton* button = digitButtons_[static_cast<std::size_t>(digit - 1)];
+        wxButton* button = digitButtons_[sz(digit - 1)];
         const int left = controller_.game() ? controller_.remaining(digit) : 9;
         const bool locked = controller_.lockedDigit() == digit;
         // Dimmed, but still usable: all nine are placed, or the selected cell's units already hold it.
@@ -290,7 +300,7 @@ void GamePanel::sendMenuCommand(int id) {
 
 void GamePanel::hint() {
     const auto result = controller_.requestHint();
-    notifyChanged();  // clears any old message through the frame, then redraws
+    notifyChanged();  // the frame clears any old message and redraws
     if (result == GameController::HintResult::Unavailable && controller_.game() &&
         controller_.game()->status == GameStatus::Active) {
         hintMessage_ = "No logical hint is available here. Use Reveal to fill the selected cell.";
@@ -367,8 +377,8 @@ void GamePanel::arrangeControls(bool wide) {
     controls_->SetMinSize(FromDIP(wxSize(wide ? kColumnWidthDip : -1, -1)));
 }
 
+// The frame answers by refreshing every view (updateFromGame included) and saving.
 void GamePanel::notifyChanged() {
-    updateFromGame();
     wxCommandEvent event(EVT_GAME_CHANGED, GetId());
     event.SetEventObject(this);
     ProcessWindowEvent(event);
@@ -415,14 +425,13 @@ void GamePanel::updateFromGame() {
     notesButton_->Enable(active);
     const bool notes = active && controller_.notesMode();
     notesButton_->SetValue(notes);
-    updateNotesIcon();
     lockButton_->Enable(active);
     lockButton_->SetValue(active && controller_.digitLock());
     eraseButton_->Enable(active);
     undoButton_->Enable(controller_.canUndo());
     redoButton_->Enable(controller_.canRedo());
     pauseButton_->Enable(active || paused);
-    pauseButton_->SetBitmap(icon(paused ? kPlayIcon : kPauseIcon, palette_.controlText, *this));
+    updateStateIcons();
     pauseButton_->SetToolTip(paused ? "Resume the game" : "Pause the game");
     hintButton_->Enable(active);
     hintButton_->SetLabel(controller_.activeHint() ? "Apply" : "Hint");

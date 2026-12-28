@@ -2,7 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "persistence/FileIo.h"
+#include "persistence/JsonFields.h"
 
 namespace sudoku {
 
@@ -22,16 +22,11 @@ void readBool(const json& doc, const char* key, bool& target) {
 
 StoredSettings SettingsManager::load() const {
     StoredSettings stored;
-    const auto text = readTextFile(path_);
-    if (!text) {
-        preserve_ = !quarantineIfPresent(path_);
+    const auto loaded = loadVersionedJson(path_, kSettingsVersion, preserve_);
+    if (!loaded) {
         return stored;
     }
-    const json doc = json::parse(*text, nullptr, false);
-    if (!doc.is_object() || doc.value("version", json()) != kSettingsVersion) {
-        preserve_ = !quarantineFile(path_);
-        return stored;
-    }
+    const json& doc = *loaded;
 
     Settings& s = stored.settings;
     if (const auto it = doc.find("defaultDifficulty"); it != doc.end() && it->is_string()) {

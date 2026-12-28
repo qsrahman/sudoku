@@ -38,10 +38,6 @@ constexpr std::array<std::string_view, 3> kMasterFallbacks{
     "000026740008000000500009000003070010000018007000000000010000000000040025060201089",
 };
 
-std::size_t sz(int value) {
-    return static_cast<std::size_t>(value);
-}
-
 // For each band, a random order of its three lines (bands/stacks) and of the lines inside each band.
 std::array<int, kBoardSize> randomLineMap(std::mt19937_64& rng) {
     std::array<int, kBoxSize> bands{ 0, 1, 2 };

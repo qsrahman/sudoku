@@ -29,6 +29,17 @@ std::filesystem::path appDataDirectory() {
     return std::filesystem::path(wxStandardPaths::Get().GetUserDataDir().ToStdWstring());
 }
 
+// Runs a modal dialog with `open` set, so a puzzle that arrives meanwhile is held rather than started.
+template <typename Show>
+auto runModal(bool& open, Show show) {
+    struct Reset {
+        bool& flag;
+        ~Reset() { flag = false; }
+    } reset{ open };
+    open = true;
+    return show();
+}
+
 #ifdef __WXOSX__
 constexpr const char* kRedoAccelerator = "\tCtrl+Shift+Z";
 #else
@@ -74,6 +85,7 @@ MainFrame::MainFrame()
 
     const StoredSettings stored = settingsStore_.load();
     settings_ = stored.settings;
+    window_ = stored.window;
     applySettings();
     panel_->setSelectedDifficulty(settings_.defaultDifficulty);
     restoreWindowGeometry();
@@ -123,46 +135,25 @@ void MainFrame::buildMenus() {
 }
 
 void MainFrame::bindMenuHandlers() {
+    // A menu item that changes the game: run it, then refresh every view and save.
+    const auto bindAction = [this](int id, auto action) {
+        Bind(wxEVT_MENU,
+             [this, action](wxCommandEvent&) {
+                 action();
+                 syncUi();
+             },
+             id);
+    };
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { requestNewGame(panel_->selectedDifficulty(), true); },
          wxID_NEW);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { restartGame(); }, ID_RESTART);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.togglePause();
-             syncUi();
-         },
-         ID_PAUSE);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { Close(); }, wxID_EXIT);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.undo();
-             syncUi();
-         },
-         wxID_UNDO);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.redo();
-             syncUi();
-         },
-         wxID_REDO);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.toggleNotesMode();
-             syncUi();
-         },
-         ID_NOTES);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.eraseSelected();
-             syncUi();
-         },
-         ID_ERASE);
-    Bind(wxEVT_MENU,
-         [this](wxCommandEvent&) {
-             controller_.toggleDigitLock();
-             syncUi();
-         },
-         ID_DIGIT_LOCK);
+    bindAction(ID_PAUSE, [this] { controller_.togglePause(); });
+    bindAction(wxID_UNDO, [this] { controller_.undo(); });
+    bindAction(wxID_REDO, [this] { controller_.redo(); });
+    bindAction(ID_NOTES, [this] { controller_.toggleNotesMode(); });
+    bindAction(ID_ERASE, [this] { controller_.eraseSelected(); });
+    bindAction(ID_DIGIT_LOCK, [this] { controller_.toggleDigitLock(); });
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { onAbout(); }, wxID_ABOUT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { openSettings(); }, wxID_PREFERENCES);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { showStatistics(); }, ui::ID_SHOW_STATISTICS);
@@ -214,13 +205,22 @@ bool MainFrame::confirmDiscardingGame(const wxString& question, const wxString& 
     wxMessageDialog dialog(this, question, "Sudoku", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
     dialog.SetExtendedMessage("Your progress on the current puzzle will be lost.");
     dialog.SetYesNoLabels(action, "Keep Playing");
-    dialogOpen_ = true;
-    const bool confirmed = dialog.ShowModal() == wxID_YES;
-    dialogOpen_ = false;
-    if (!confirmed && held_) {  // an earlier, already confirmed request arrived meanwhile
-        startPuzzle(*std::exchange(held_, std::nullopt));
+    const bool confirmed = runModal(dialogOpen_, [&] { return dialog.ShowModal() == wxID_YES; });
+    if (!confirmed) {
+        startHeld();  // an earlier, already confirmed request may have arrived meanwhile
     }
     return confirmed;
+}
+
+void MainFrame::startHeld() {
+    if (held_) {
+        startPuzzle(*std::exchange(held_, std::nullopt));
+    }
+}
+
+void MainFrame::warnGenerationFailed() {
+    wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
+                 wxOK | wxICON_WARNING, this);
 }
 
 void MainFrame::requestNewGame(Difficulty difficulty, bool confirm) {
@@ -228,14 +228,13 @@ void MainFrame::requestNewGame(Difficulty difficulty, bool confirm) {
         return;
     }
     if (held_ && held_->difficulty.level == difficulty) {
-        startPuzzle(*std::exchange(held_, std::nullopt));
+        startHeld();
         return;
     }
     held_.reset();
     // The current game stays playable (and its clock keeps running) until the new puzzle arrives. Starting
     // another request cancels the previous one.
     currentRequest_ = worker_.start(difficulty);
-    generating_ = true;
     panel_->setGenerating(true);
 }
 
@@ -254,12 +253,10 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
     if (event.GetInt() != currentRequest_) {
         return;  // a newer request replaced this one
     }
-    generating_ = false;
     panel_->setGenerating(false);
     const auto result = event.GetPayload<std::optional<GeneratedPuzzle>>();
     if (!result) {
-        wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
-                     wxOK | wxICON_WARNING, this);
+        warnGenerationFailed();
     } else if (dialogOpen_) {
         held_ = *result;
     } else {
@@ -269,8 +266,7 @@ void MainFrame::onPuzzleGenerated(wxThreadEvent& event) {
 
 void MainFrame::startPuzzle(const GeneratedPuzzle& puzzle) {
     if (!session_.start(puzzle)) {
-        wxMessageBox("Could not generate a puzzle. Try starting a new game again.", "Sudoku",
-                     wxOK | wxICON_WARNING, this);
+        warnGenerationFailed();
         syncUi();
         return;
     }
@@ -281,7 +277,6 @@ void MainFrame::startPuzzle(const GeneratedPuzzle& puzzle) {
 void MainFrame::discardPendingPuzzle() {
     worker_.cancel();
     currentRequest_ = 0;  // ignore a result already queued
-    generating_ = false;
     held_.reset();
     panel_->setGenerating(false);
 }
@@ -300,17 +295,16 @@ void MainFrame::showEndDialog(const GameSession::Finished& finished) {
     if (!game || game->status != finished.status) {
         return;  // the game moved on while the dialog was pending
     }
-    dialogOpen_ = true;
     if (finished.status == GameStatus::Completed) {
-        const auto choice =
-            ui::showCompletionDialog(this, *game, controller_.elapsed(), finished.previousBest);
-        dialogOpen_ = false;
+        const auto choice = runModal(dialogOpen_, [&] {
+            return ui::showCompletionDialog(this, *game, controller_.elapsed(), finished.previousBest);
+        });
         if (choice == ui::CompletionChoice::NewGame) {
             requestNewGame(panel_->selectedDifficulty(), false);
         }
     } else {
-        const auto choice = ui::showFailedDialog(this, *game, controller_.elapsed());
-        dialogOpen_ = false;
+        const auto choice =
+            runModal(dialogOpen_, [&] { return ui::showFailedDialog(this, *game, controller_.elapsed()); });
         switch (choice) {
             case ui::FailureChoice::Retry:
                 discardPendingPuzzle();
@@ -323,9 +317,7 @@ void MainFrame::showEndDialog(const GameSession::Finished& finished) {
     }
     // A puzzle asked for before the game ended, which arrived while the dialog was open: without this the
     // request would be lost (had it arrived after the dialog closed, it would have started).
-    if (held_) {
-        startPuzzle(*std::exchange(held_, std::nullopt));
-    }
+    startHeld();
     panel_->focusBoard();
 }
 
@@ -415,19 +407,14 @@ void MainFrame::warnWriteFailure() {
 }
 
 void MainFrame::saveSettings() {
-    StoredSettings stored;
-    stored.settings = settings_;
-    if (!IsMaximized() && !IsIconized() && !IsFullScreen()) {
-        stored.window = WindowGeometry{ GetPosition().x, GetPosition().y, GetSize().x, GetSize().y };
-    } else if (const auto previous = settingsStore_.load().window) {
-        stored.window = previous;  // keep the last normal geometry
+    if (!IsMaximized() && !IsIconized() && !IsFullScreen()) {  // otherwise keep the last normal geometry
+        window_ = WindowGeometry{ GetPosition().x, GetPosition().y, GetSize().x, GetSize().y };
     }
-    noteWrite(settingsStore_.save(stored));
+    noteWrite(settingsStore_.save({ settings_, window_ }));
 }
 
 void MainFrame::restoreWindowGeometry() {
-    const auto window = settingsStore_.load().window;
-    if (window) {
+    if (const auto& window = window_) {
         const wxSize minimum = GetMinSize();
         const wxSize size(std::max(window->width, minimum.x), std::max(window->height, minimum.y));
         // Only trust the position if it is still on a connected display (monitors come and go).

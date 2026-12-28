@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include <wx/bmpbndl.h>
 #include <wx/panel.h>
 
 #include "game/GameController.h"
@@ -51,7 +52,9 @@ private:
     // Redraws the icons and digit labels in the current palette's colours.
     void applyButtonColours();
     void updateDigitLabels();
-    void updateNotesIcon();
+    // Shows the pause/play and notes icons for the current state. Only touches a button whose icon changed,
+    // unless `force` (after the palette changed).
+    void updateStateIcons(bool force = false);
     void sendMenuCommand(int id);
     void notifyChanged();
     void onSize(wxSizeEvent& event);
@@ -85,6 +88,12 @@ private:
     wxButton* redoButton_ = nullptr;
     wxBitmapButton* pauseButton_ = nullptr;
     Palette palette_ = lightPalette();
+    // The icons that change with the game, drawn once per palette.
+    struct StateIcons {
+        wxBitmapBundle pause, play, notes, notesOn;
+    } icons_;
+    bool showsPlay_ = false;
+    bool showsNotesOn_ = false;
     bool generating_ = false;
 };
 

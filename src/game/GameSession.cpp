@@ -69,12 +69,7 @@ void GameSession::write(bool force) {
         return;
     }
     const GameState& game = *controller_.game();
-    // Selection moves are not worth a write; everything that defines the game's progress is.
-    const bool unchanged = lastSaved_ && lastSaved_->playerValues == game.playerValues &&
-                           lastSaved_->notes == game.notes && lastSaved_->status == game.status &&
-                           lastSaved_->mistakes == game.mistakes && lastSaved_->hints == game.hints &&
-                           lastSaved_->puzzle == game.puzzle;
-    if (unchanged && !force) {
+    if (!force && lastSaved_ && lastSaved_->sameProgress(game)) {
         return;
     }
     GameState state = game;

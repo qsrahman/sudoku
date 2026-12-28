@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <string_view>
+#include <vector>
 
 #include "game/GameController.h"
 #include "game/TimeFormat.h"
@@ -215,7 +216,7 @@ TEST_CASE("notes and values stay separate", "[game][notes]") {
         REQUIRE(f.game.inputDigit(7));
         REQUIRE(f.game.valueAt(kCell) == 0);
         REQUIRE(f.state().notes[kCell] == digitMask(7));
-        f.game.setNotesMode(false);
+        f.game.toggleNotesMode();
         REQUIRE(f.game.inputDigit(4));
         REQUIRE(f.game.valueAt(kCell) == 4);
     }
@@ -1019,4 +1020,42 @@ TEST_CASE("noting a cell toggles the picked digit without notes mode", "[game][i
     REQUIRE(f.game.noteCell(kCell));
     REQUIRE(f.game.game()->notes[kCell] == 0);
     REQUIRE_FALSE(f.game.noteCell(kClue));
+}
+
+TEST_CASE("undo and redo keep erase restoring the right notes after a digit was replaced", "[game][undo]") {
+    Fixture f;
+    f.game.fillCandidates();
+    const auto filled = f.state().notes;
+    const CandidateMask options = candidates(f.game.currentBoard(), kCell);
+    std::vector<int> digits;
+    for (int digit = 1; digit <= 9; ++digit) {
+        if ((options & digitMask(digit)) != 0) {
+            digits.push_back(digit);
+        }
+    }
+    REQUIRE(digits.size() >= 2);
+    const int first = digits[0];
+    const int second = digits[1];
+
+    f.game.enterValue(kCell, first);
+    f.game.enterValue(kCell, second);  // replaces the first digit
+    f.game.undo();                     // the first digit is back
+    REQUIRE(f.game.eraseCell(kCell));
+
+    auto expected = filled;
+    expected[kCell] = 0;  // an erased cell keeps no notes
+    auto actual = f.state().notes;
+    actual[kCell] = 0;
+    CHECK(actual == expected);
+
+    // Replace again, undo, redo: erasing restores what the second digit had removed.
+    f.game.undo();  // the erase
+    f.game.enterValue(kCell, second);
+    f.game.undo();
+    f.game.redo();
+    CHECK(f.game.valueAt(kCell) == second);
+    REQUIRE(f.game.eraseCell(kCell));
+    actual = f.state().notes;
+    actual[kCell] = 0;
+    CHECK(actual == expected);
 }

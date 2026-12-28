@@ -48,6 +48,10 @@ inline constexpr int kEvaluatorVersion = 1;
 Difficulty difficultyOf(Technique hardest);
 Technique hardestTechniqueFor(Difficulty difficulty);
 
+// Units are numbered 0-8 rows, 9-17 columns, 18-26 boxes.
+inline constexpr int kFirstColumnUnit = 9;
+inline constexpr int kFirstBoxUnit = 18;
+
 struct Elimination {
     int cell = -1;
     CandidateMask digits = 0;  // digits removed from the cell's candidates
@@ -58,7 +62,7 @@ struct Elimination {
 // One verified logical step: either a digit placement or a set of candidate eliminations.
 struct Deduction {
     Technique technique = Technique::NakedSingle;
-    // Units are numbered 0-8 rows, 9-17 columns, 18-26 boxes. For X-Wing it is the first base line.
+    // The unit the pattern is in, numbered as above. For X-Wing it is the first base line.
     // -1 when no single unit applies (naked single).
     int unit = -1;
     // The cells forming the pattern: the single's cell, the pair/triple cells, the cells of a pointing or
@@ -72,7 +76,7 @@ struct Deduction {
     bool operator==(const Deduction&) const = default;
 };
 
-// A deterministic, human-readable explanation of a deduction.
+// A deterministic, human-readable explanation of a deduction (DeductionText.cpp).
 std::string describe(const Deduction& deduction);
 
 // Cell values plus the candidates still possible in each empty cell. Candidates are computed from the

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <wx/graphics.h>
 #include <wx/panel.h>
 
 #include "game/GameController.h"
@@ -41,7 +42,21 @@ private:
 
     Geometry geometry() const;
     int cellAt(const wxPoint& point) const;
+    struct PaintState;
+
     void onPaint(wxPaintEvent& event);
+    PaintState makePaintState(const GameState& game) const;
+    wxGraphicsPen pen(wxGraphicsContext& gc, const wxColour& colour, double widthDip) const;
+    void drawOverlay(wxGraphicsContext& gc, const Geometry& g, bool paused) const;
+    void drawFrame(wxGraphicsContext& gc, const Geometry& g) const;
+    void drawGridLines(wxGraphicsContext& gc, const Geometry& g, int first, int end, int step,
+                       const wxColour& colour, double widthDip) const;
+    void drawGrid(wxGraphicsContext& gc, const Geometry& g) const;
+    void drawCellBackgrounds(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const;
+    void drawCells(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const;
+    void drawNotes(wxGraphicsContext& gc, const PaintState& state, CandidateMask notes, double x, double y,
+                   double cell, const wxFont& noteFont, const wxFont& markFont) const;
+    void drawSelection(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const;
     void onLeftDown(wxMouseEvent& event);
     void notifyChanged();
 

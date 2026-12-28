@@ -21,6 +21,11 @@ inline constexpr int kPeerCount = 20;  // 8 in the row + 8 in the column + 4 mor
 using CandidateMask = std::uint16_t;
 inline constexpr CandidateMask kAllCandidates = 0x1FF;
 
+// An int index (cell, row, digit - 1) as a container index.
+constexpr std::size_t sz(int index) noexcept {
+    return static_cast<std::size_t>(index);
+}
+
 constexpr bool isValidCell(int cell) noexcept {
     return cell >= 0 && cell < kCellCount;
 }
@@ -69,7 +74,7 @@ constexpr std::array<PeerList, kCellCount> makePeers() noexcept {
             const bool shares = rowOf(other) == rowOf(cell) || colOf(other) == colOf(cell) ||
                                 boxOf(other) == boxOf(cell);
             if (other != cell && shares) {
-                table[static_cast<std::size_t>(cell)][count++] = other;
+                table[sz(cell)][count++] = other;
             }
         }
     }
@@ -82,7 +87,7 @@ inline constexpr std::array<PeerList, kCellCount> kPeers = detail::makePeers();
 
 // The 20 cells sharing a row, column or box with `cell` (never including `cell`). `cell` must be valid.
 constexpr const PeerList& peersOf(int cell) noexcept {
-    return kPeers[static_cast<std::size_t>(cell)];
+    return kPeers[sz(cell)];
 }
 
 // An 81-cell grid of digits; 0 means empty. The board stores values only: it does not enforce Sudoku
@@ -101,7 +106,7 @@ public:
 
     // The value at `cell`, or 0 if `cell` is out of range.
     int at(int cell) const noexcept {
-        return isValidCell(cell) ? cells_[static_cast<std::size_t>(cell)] : 0;
+        return isValidCell(cell) ? cells_[sz(cell)] : 0;
     }
 
     bool isEmpty(int cell) const noexcept { return at(cell) == 0; }

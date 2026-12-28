@@ -2,7 +2,11 @@
 
 #include <optional>
 
+#include <filesystem>
+
 #include <nlohmann/json.hpp>
+
+#include "persistence/FileIo.h"
 
 namespace sudoku {
 
@@ -20,6 +24,24 @@ inline std::optional<long long> integerInRange(const nlohmann::json& value, long
         return std::nullopt;
     }
     return number;
+}
+
+// Loads `path` as a JSON object whose "version" is `version`. A missing file gives nullopt and is left alone. A
+// file that is unreadable, malformed or of another version is moved aside, then gives nullopt. `preserve` is
+// set to whether the caller may write the path: false when such a file could not be moved aside.
+inline std::optional<nlohmann::json> loadVersionedJson(const std::filesystem::path& path, int version,
+                                                       bool& preserve) {
+    const auto text = readTextFile(path);
+    if (!text) {
+        preserve = !quarantineIfPresent(path);
+        return std::nullopt;
+    }
+    nlohmann::json doc = nlohmann::json::parse(*text, nullptr, false);
+    if (!doc.is_object() || doc.value("version", nlohmann::json()) != version) {
+        preserve = !quarantineFile(path);
+        return std::nullopt;
+    }
+    return doc;
 }
 
 }  // namespace sudoku

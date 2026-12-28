@@ -14,7 +14,7 @@ class Search {
     // Precondition: `board` has no conflicts, so the unit masks below never see a repeated digit.
     explicit Search(const Board& board) : cells_(board.cells()) {
         for (int cell = 0; cell < kCellCount; ++cell) {
-            const int digit = cells_[static_cast<std::size_t>(cell)];
+            const int digit = cells_[sz(cell)];
             if (digit != 0) {
                 mark(cell, digitMask(digit));
             }
@@ -37,18 +37,16 @@ class Search {
    private:
     CandidateMask available(int cell) const {
         const CandidateMask used = static_cast<CandidateMask>(
-            rows_[idx(rowOf(cell))] | cols_[idx(colOf(cell))] | boxes_[idx(boxOf(cell))]);
+            rows_[sz(rowOf(cell))] | cols_[sz(colOf(cell))] | boxes_[sz(boxOf(cell))]);
         return static_cast<CandidateMask>(kAllCandidates & ~used);
     }
 
     // Adds or removes a digit from the unit masks (XOR works because a digit is never in a unit twice).
     void mark(int cell, CandidateMask bit) {
-        rows_[idx(rowOf(cell))] ^= bit;
-        cols_[idx(colOf(cell))] ^= bit;
-        boxes_[idx(boxOf(cell))] ^= bit;
+        rows_[sz(rowOf(cell))] ^= bit;
+        cols_[sz(colOf(cell))] ^= bit;
+        boxes_[sz(boxOf(cell))] ^= bit;
     }
-
-    static std::size_t idx(int i) { return static_cast<std::size_t>(i); }
 
     void descend() {
         // MRV: pick the empty cell with the fewest candidates; stop early on a dead end or a single
@@ -57,7 +55,7 @@ class Search {
         CandidateMask bestMask = 0;
         int bestCount = kBoardSize + 1;
         for (int cell = 0; cell < kCellCount; ++cell) {
-            if (cells_[idx(cell)] != 0) {
+            if (cells_[sz(cell)] != 0) {
                 continue;
             }
             const CandidateMask mask = available(cell);
@@ -76,7 +74,7 @@ class Search {
             if (found_ == 0) {
                 Board solved;
                 for (int cell = 0; cell < kCellCount; ++cell) {
-                    solved.set(cell, cells_[idx(cell)]);
+                    solved.set(cell, cells_[sz(cell)]);
                 }
                 first_ = solved;
             }
@@ -87,11 +85,11 @@ class Search {
         for (CandidateMask remaining = bestMask; remaining != 0 && found_ < limit_;
              remaining = static_cast<CandidateMask>(remaining & (remaining - 1))) {
             const CandidateMask bit = static_cast<CandidateMask>(remaining & -remaining);
-            cells_[idx(best)] = static_cast<std::uint8_t>(std::countr_zero(bit) + 1);
+            cells_[sz(best)] = static_cast<std::uint8_t>(std::countr_zero(bit) + 1);
             mark(best, bit);
             descend();
             mark(best, bit);
-            cells_[idx(best)] = 0;
+            cells_[sz(best)] = 0;
         }
     }
 

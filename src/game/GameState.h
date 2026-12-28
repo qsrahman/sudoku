@@ -36,6 +36,16 @@ struct GameState {
     std::array<CandidateMask, kCellCount> countedMistakes{};
 
     GameStatus status = GameStatus::Active;
+
+    bool operator==(const GameState&) const = default;
+
+    // Equal in everything that is progress. The selection and the elapsed time move without the player
+    // changing the game, so neither is worth a save. A field added later counts as progress by default.
+    bool sameProgress(GameState other) const {
+        other.selected = selected;
+        other.elapsed = elapsed;
+        return *this == other;
+    }
 };
 
 }  // namespace sudoku

@@ -31,7 +31,7 @@ bool Board::set(int cell, int value) noexcept {
     if (!isValidCell(cell) || value < 0 || value > kBoardSize) {
         return false;
     }
-    cells_[static_cast<std::size_t>(cell)] = static_cast<std::uint8_t>(value);
+    cells_[sz(cell)] = static_cast<std::uint8_t>(value);
     return true;
 }
 
@@ -63,7 +63,7 @@ std::bitset<kCellCount> findConflicts(const Board& board) {
     std::bitset<kCellCount> conflicts;
     for (int cell = 0; cell < kCellCount; ++cell) {
         if (hasConflictAt(board, cell)) {
-            conflicts.set(static_cast<std::size_t>(cell));
+            conflicts.set(sz(cell));
         }
     }
     return conflicts;
@@ -84,9 +84,9 @@ bool isSolved(const Board& board) {
         if (bit == 0) {
             return false;
         }
-        auto& row = rows[static_cast<std::size_t>(rowOf(cell))];
-        auto& col = cols[static_cast<std::size_t>(colOf(cell))];
-        auto& box = boxes[static_cast<std::size_t>(boxOf(cell))];
+        auto& row = rows[sz(rowOf(cell))];
+        auto& col = cols[sz(colOf(cell))];
+        auto& box = boxes[sz(boxOf(cell))];
         if ((row & bit) != 0 || (col & bit) != 0 || (box & bit) != 0) {
             return false;
         }

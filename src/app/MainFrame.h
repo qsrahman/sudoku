@@ -30,6 +30,9 @@ private:
     void restartGame();
     // Replaces the current game with a generated puzzle, recording an unfinished one as abandoned.
     void startPuzzle(const sudoku::GeneratedPuzzle& puzzle);
+    // Starts the puzzle that arrived while a dialog was open, if any.
+    void startHeld();
+    void warnGenerationFailed();
     // Drops the requested or held next puzzle: the player chose to replay the current one instead.
     void discardPendingPuzzle();
 
@@ -71,6 +74,6 @@ private:
     bool writeFailed_ = false;
     bool writeWarned_ = false;
     int currentRequest_ = 0;           // only the result of this request is accepted; older ones are stale
-    bool generating_ = false;
     sudoku::Settings settings_;
+    std::optional<sudoku::WindowGeometry> window_;  // last normal window placement, as stored
 };

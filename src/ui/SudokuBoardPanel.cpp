@@ -90,8 +90,8 @@ int SudokuBoardPanel::cellAt(const wxPoint& point) const {
     return cellIndex(static_cast<int>(y / g.cell), static_cast<int>(x / g.cell));
 }
 
+// The frame answers by refreshing every view, this board included.
 void SudokuBoardPanel::notifyChanged() {
-    Refresh();
     wxCommandEvent event(EVT_GAME_CHANGED, GetId());
     event.SetEventObject(this);
     ProcessWindowEvent(event);
@@ -114,9 +114,74 @@ void SudokuBoardPanel::onLeftDown(wxMouseEvent& event) {
     }
 }
 
+// What one paint needs to know about the game, worked out once so the drawing steps only read it.
+struct SudokuBoardPanel::PaintState {
+    const GameState& game;
+    std::optional<int> selected;
+    int focusDigit = 0;
+    std::bitset<kCellCount> conflicts;
+    // Cells where the highlighted digit cannot go (the rows, columns and boxes already holding it), or, with no
+    // digit to highlight, the selected cell's row, column and box.
+    std::bitset<kCellCount> shaded;
+    // Cells of a shown hint: the pattern cells get a solid border, cells that lose candidates a dashed one.
+    std::bitset<kCellCount> hintPattern;
+    std::bitset<kCellCount> hintEliminated;
+    const Deduction* hint = nullptr;
+    // The cell a hint would fill shows only that digit, whatever is in it now.
+    int previewCell = -1;
+    bool showIncorrect = false;
+
+    bool incorrectShown(const GameController& controller, int cell) const {
+        return cell != previewCell && showIncorrect && controller.isIncorrect(cell);
+    }
+};
+
+SudokuBoardPanel::PaintState SudokuBoardPanel::makePaintState(const GameState& game) const {
+    PaintState state{ game, game.selected, controller_.highlightedDigit(), {}, {}, {}, {}, nullptr, -1,
+                      options_.showIncorrect };
+    if (options_.showConflicts) {
+        state.conflicts = controller_.conflicts();
+    }
+
+    const auto shadePeers = [&](int cell) {
+        for (const int peer : peersOf(cell)) {
+            state.shaded.set(sz(peer));
+        }
+    };
+    if (state.focusDigit != 0) {
+        for (int cell = 0; cell < kCellCount; ++cell) {
+            if (controller_.valueAt(cell) == state.focusDigit) {
+                shadePeers(cell);
+            }
+        }
+    } else if (state.selected) {
+        shadePeers(*state.selected);
+    }
+
+    if (const std::optional<Deduction>& hint = controller_.activeHint()) {
+        state.hint = &*hint;
+        for (const int cell : hint->cells) {
+            state.hintPattern.set(sz(cell));
+        }
+        if (hint->placeCell >= 0) {
+            state.hintPattern.set(sz(hint->placeCell));
+            state.previewCell = hint->placeCell;
+            state.conflicts.reset(sz(hint->placeCell));
+        }
+        for (const Elimination& e : hint->eliminations) {
+            state.hintEliminated.set(sz(e.cell));
+        }
+    }
+    return state;
+}
+
+wxGraphicsPen SudokuBoardPanel::pen(wxGraphicsContext& gc, const wxColour& colour, double widthDip) const {
+    return gc.CreatePen(wxGraphicsPenInfo(colour).Width(FromDIP(1) * widthDip));
+}
+
 void SudokuBoardPanel::onPaint(wxPaintEvent&) {
     wxAutoBufferedPaintDC dc(this);
-    dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+    dc.SetBackground(wxBrush(palette_.windowBackground));
     dc.Clear();
 
     std::unique_ptr<wxGraphicsContext> gcPtr(wxGraphicsContext::Create(dc));
@@ -130,150 +195,111 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
     if (g.cell <= 0) {
         return;
     }
-    const auto pen = [&](const wxColour& colour, double widthDip) {
-        return gc.CreatePen(wxGraphicsPenInfo(colour).Width(FromDIP(1) * widthDip));
-    };
-    const auto cellX = [&](int col) { return g.left + col * g.cell; };
-    const auto cellY = [&](int row) { return g.top + row * g.cell; };
 
-    // Rounds the board: paints over what sticks out past the corners, then draws the outline.
-    const auto frame = [&] {
-        const double radius = FromDIP(BoardMetrics::cornerRadius);
-        wxGraphicsPath corners = gc.CreatePath();
-        corners.AddRectangle(g.left - 1, g.top - 1, g.side() + 2, g.side() + 2);
-        corners.AddRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
-        gc.SetBrush(gc.CreateBrush(wxBrush(GetParent()->GetBackgroundColour())));
-        gc.SetPen(wxNullGraphicsPen);
-        gc.FillPath(corners, wxODDEVEN_RULE);
-        gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
-        gc.SetBrush(wxNullGraphicsBrush);
-        gc.DrawRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
-    };
-
-    // Board surface.
     gc.SetPen(wxNullGraphicsPen);
     gc.SetBrush(gc.CreateBrush(wxBrush(palette_.boardBackground)));
     gc.DrawRectangle(g.left, g.top, g.side(), g.side());
 
     const auto& game = controller_.game();
-    const bool paused = game && game->status == GameStatus::Paused;
-
-    if (!game || paused) {
+    if (!game || game->status == GameStatus::Paused) {
         // No grid contents: the board is hidden while paused and empty while a puzzle is being generated.
-        if (!game) {
-            gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
-            for (int i = 1; i < 9; ++i) {
-                gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
-                gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
-            }
-        }
-        const wxString title = paused ? wxString("Paused") : placeholder_;
-        gc.SetFont(fontWithPixelHeight(g.cell * 0.7, wxFONTWEIGHT_BOLD), palette_.overlayText);
-        drawCentered(gc, title, g.left, g.top, g.side(), g.side() - (paused ? g.cell : 0));
-        if (paused) {
-            gc.SetFont(fontWithPixelHeight(g.cell * 0.32, wxFONTWEIGHT_NORMAL), palette_.overlayText);
-            drawCentered(gc, "Click the board or press Resume to continue", g.left, g.top + g.cell * 1.2,
-                         g.side(), g.side());
-        }
-        frame();
+        drawOverlay(gc, g, game.has_value());
+        drawFrame(gc, g);
         return;
     }
 
-    const std::optional<int> selected = game->selected;
-    const int focusDigit = controller_.highlightedDigit();
-    auto conflicts = options_.showConflicts ? controller_.conflicts() : std::bitset<kCellCount>{};
+    const PaintState state = makePaintState(*game);
+    drawCellBackgrounds(gc, g, state);
+    drawGrid(gc, g);
+    drawCells(gc, g, state);
+    drawFrame(gc, g);
+    drawSelection(gc, g, state);
+}
 
-    // Shaded cells: where the highlighted digit cannot go (the rows, columns and boxes already holding it),
-    // or, with no digit to highlight, the selected cell's row, column and box.
-    std::bitset<kCellCount> shaded;
-    const auto shadePeers = [&](int cell) {
-        for (const int peer : peersOf(cell)) {
-            shaded.set(static_cast<std::size_t>(peer));
-        }
-    };
-    if (focusDigit != 0) {
-        for (int cell = 0; cell < kCellCount; ++cell) {
-            if (controller_.valueAt(cell) == focusDigit) {
-                shadePeers(cell);
-            }
-        }
-    } else if (selected) {
-        shadePeers(*selected);
+void SudokuBoardPanel::drawOverlay(wxGraphicsContext& gc, const Geometry& g, bool paused) const {
+    if (!paused) {
+        drawGridLines(gc, g, 1, 9, 1, palette_.gridThin, BoardMetrics::thinLine);
     }
-    // Cells of a shown hint: the pattern cells get a solid border, cells that lose candidates a dashed one.
-    std::bitset<kCellCount> hintPattern;
-    std::bitset<kCellCount> hintEliminated;
-    const std::optional<Deduction>& hint = controller_.activeHint();
-    if (hint) {
-        for (const int cell : hint->cells) {
-            hintPattern.set(static_cast<std::size_t>(cell));
-        }
-        if (hint->placeCell >= 0) {
-            hintPattern.set(static_cast<std::size_t>(hint->placeCell));
-        }
-        for (const Elimination& e : hint->eliminations) {
-            hintEliminated.set(static_cast<std::size_t>(e.cell));
-        }
+    const wxString title = paused ? wxString("Paused") : placeholder_;
+    gc.SetFont(fontWithPixelHeight(g.cell * 0.7, wxFONTWEIGHT_BOLD), palette_.overlayText);
+    drawCentered(gc, title, g.left, g.top, g.side(), g.side() - (paused ? g.cell : 0));
+    if (paused) {
+        gc.SetFont(fontWithPixelHeight(g.cell * 0.32, wxFONTWEIGHT_NORMAL), palette_.overlayText);
+        drawCentered(gc, "Click the board or press Resume to continue", g.left, g.top + g.cell * 1.2, g.side(),
+                     g.side());
     }
-    // The cell a hint would fill shows only that digit, whatever is in it now.
-    const int previewCell = hint ? hint->placeCell : -1;
-    if (previewCell >= 0) {
-        conflicts.reset(static_cast<std::size_t>(previewCell));
-    }
-    const auto isIncorrectShown = [&](int cell) {
-        return cell != previewCell && options_.showIncorrect && controller_.isIncorrect(cell);
-    };
+}
 
-    // Cell backgrounds, from most to least specific.
+// Rounds the board: paints over what sticks out past the corners, then draws the outline.
+void SudokuBoardPanel::drawFrame(wxGraphicsContext& gc, const Geometry& g) const {
+    const double radius = FromDIP(BoardMetrics::cornerRadius);
+    wxGraphicsPath corners = gc.CreatePath();
+    corners.AddRectangle(g.left - 1, g.top - 1, g.side() + 2, g.side() + 2);
+    corners.AddRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
+    gc.SetBrush(gc.CreateBrush(wxBrush(palette_.windowBackground)));
+    gc.SetPen(wxNullGraphicsPen);
+    gc.FillPath(corners, wxODDEVEN_RULE);
+    gc.SetPen(pen(gc, palette_.gridThick, BoardMetrics::thickLine));
+    gc.SetBrush(wxNullGraphicsBrush);
+    gc.DrawRoundedRectangle(g.left, g.top, g.side(), g.side(), radius);
+}
+
+// Lines at the cell boundaries first, first + step, ... below `end`, across the whole board.
+void SudokuBoardPanel::drawGridLines(wxGraphicsContext& gc, const Geometry& g, int first, int end, int step,
+                                     const wxColour& colour, double widthDip) const {
+    gc.SetPen(pen(gc, colour, widthDip));
+    for (int i = first; i < end; i += step) {
+        gc.StrokeLine(g.left + i * g.cell, g.top, g.left + i * g.cell, g.top + g.side());
+        gc.StrokeLine(g.left, g.top + i * g.cell, g.left + g.side(), g.top + i * g.cell);
+    }
+}
+
+// Thin lines everywhere, then heavier lines on the 3x3 box boundaries.
+void SudokuBoardPanel::drawGrid(wxGraphicsContext& gc, const Geometry& g) const {
+    drawGridLines(gc, g, 1, 9, 1, palette_.gridThin, BoardMetrics::thinLine);
+    drawGridLines(gc, g, 3, 9, 3, palette_.gridThick, BoardMetrics::thickLine);
+}
+
+// From most to least specific.
+void SudokuBoardPanel::drawCellBackgrounds(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
     gc.SetPen(wxNullGraphicsPen);
     for (int cell = 0; cell < kCellCount; ++cell) {
-        const bool isSelected = selected && cell == *selected;
-        const int value = controller_.valueAt(cell);
+        const std::size_t i = sz(cell);
         wxColour fill = palette_.boardBackground;
-        if (isSelected) {
+        if (state.selected && cell == *state.selected) {
             fill = palette_.selectedFill;
-        } else if (conflicts.test(static_cast<std::size_t>(cell)) || isIncorrectShown(cell)) {
+        } else if (state.conflicts.test(i) || state.incorrectShown(controller_, cell)) {
             fill = palette_.warningFill;
-        } else if (hintPattern.test(static_cast<std::size_t>(cell)) ||
-                   hintEliminated.test(static_cast<std::size_t>(cell))) {
+        } else if (state.hintPattern.test(i) || state.hintEliminated.test(i)) {
             fill = palette_.hintFill;
-        } else if (focusDigit != 0 && value == focusDigit) {
+        } else if (state.focusDigit != 0 && controller_.valueAt(cell) == state.focusDigit) {
             fill = palette_.matchFill;
-        } else if (shaded.test(static_cast<std::size_t>(cell))) {
+        } else if (state.shaded.test(i)) {
             fill = palette_.peerFill;
         }
         if (fill != palette_.boardBackground) {
             gc.SetBrush(gc.CreateBrush(wxBrush(fill)));
-            gc.DrawRectangle(cellX(colOf(cell)), cellY(rowOf(cell)), g.cell, g.cell);
+            gc.DrawRectangle(g.left + colOf(cell) * g.cell, g.top + rowOf(cell) * g.cell, g.cell, g.cell);
         }
     }
+}
 
-    // Grid: thin lines everywhere, then heavier lines on the 3x3 box boundaries.
-    gc.SetPen(pen(palette_.gridThin, BoardMetrics::thinLine));
-    for (int i = 1; i < 9; ++i) {
-        gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
-        gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
-    }
-    gc.SetPen(pen(palette_.gridThick, BoardMetrics::thickLine));
-    for (int i = 3; i < 9; i += 3) {
-        gc.StrokeLine(cellX(i), g.top, cellX(i), g.top + g.side());
-        gc.StrokeLine(g.left, cellY(i), g.left + g.side(), cellY(i));
-    }
-
-    // Values and notes. Clues are bold and dark; the player's entries are regular weight in the accent
-    // colour, so the two differ by more than colour. Warnings add a shape: a border for a rule conflict and
-    // a cross mark for an incorrect entry.
+// Values and notes. Clues are bold and dark; the player's entries are regular weight in the accent colour, so
+// the two differ by more than colour. Warnings add a shape: a border for a rule conflict and a cross mark for
+// an incorrect entry.
+void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
     const wxFont clueFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_BOLD);
     const wxFont entryFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_NORMAL);
     const wxFont noteFont = fontWithPixelHeight(g.cell * BoardMetrics::noteFontRatio, wxFONTWEIGHT_NORMAL);
     const wxFont markFont = fontWithPixelHeight(g.cell * BoardMetrics::markFontRatio, wxFONTWEIGHT_BOLD);
     for (int cell = 0; cell < kCellCount; ++cell) {
-        const double x = cellX(colOf(cell));
-        const double y = cellY(rowOf(cell));
+        const std::size_t i = sz(cell);
+        const double x = g.left + colOf(cell) * g.cell;
+        const double y = g.top + rowOf(cell) * g.cell;
         const int value = controller_.valueAt(cell);
-        const bool preview = cell == previewCell;
-        const bool conflict = conflicts.test(static_cast<std::size_t>(cell));
-        const bool incorrect = isIncorrectShown(cell);
+        const bool preview = cell == state.previewCell;
+        const bool conflict = state.conflicts.test(i);
+        const bool incorrect = state.incorrectShown(controller_, cell);
 
         if (value != 0 && !preview) {
             const bool clue = controller_.isClue(cell);
@@ -282,27 +308,12 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
                                                             : palette_.playerText;
             gc.SetFont(clue ? clueFont : entryFont, colour);
             drawCentered(gc, wxString::Format("%d", value), x, y, g.cell, g.cell);
-        } else if (!preview && game->notes[static_cast<std::size_t>(cell)] != 0) {
-            const double sub = g.cell / 3;
-            for (int digit = 1; digit <= 9; ++digit) {
-                if ((game->notes[static_cast<std::size_t>(cell)] & digitMask(digit)) != 0) {
-                    const double noteX = x + ((digit - 1) % 3) * sub;
-                    const double noteY = y + ((digit - 1) / 3) * sub;
-                    const bool match = digit == focusDigit;
-                    if (match) {  // a filled tile and bold type, so it stands out by more than colour
-                        gc.SetPen(wxNullGraphicsPen);
-                        gc.SetBrush(gc.CreateBrush(wxBrush(palette_.selectionBorder)));
-                        gc.DrawRoundedRectangle(noteX + 1, noteY + 1, sub - 2, sub - 2, FromDIP(3));
-                    }
-                    gc.SetFont(match ? markFont : noteFont,
-                               match ? palette_.boardBackground : palette_.notesText);
-                    drawCentered(gc, wxString::Format("%d", digit), noteX, noteY, sub, sub);
-                }
-            }
+        } else if (!preview && state.game.notes[i] != 0) {
+            drawNotes(gc, state, state.game.notes[i], x, y, g.cell, noteFont, markFont);
         }
-        if (hintPattern.test(static_cast<std::size_t>(cell)) || hintEliminated.test(static_cast<std::size_t>(cell))) {
+        if (state.hintPattern.test(i) || state.hintEliminated.test(i)) {
             const double inset = FromDIP(3);
-            const bool dashed = !hintPattern.test(static_cast<std::size_t>(cell));
+            const bool dashed = !state.hintPattern.test(i);
             gc.SetPen(gc.CreatePen(wxGraphicsPenInfo(palette_.hintBorder)
                                        .Width(FromDIP(1) * BoardMetrics::conflictBorder)
                                        .Style(dashed ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID)));
@@ -311,31 +322,53 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         }
         if (preview) {  // the digit the hint would enter
             gc.SetFont(entryFont, palette_.hintBorder);
-            drawCentered(gc, wxString::Format("%d", hint->placeDigit), x, y, g.cell, g.cell);
+            drawCentered(gc, wxString::Format("%d", state.hint->placeDigit), x, y, g.cell, g.cell);
         }
         if (conflict) {
             const double inset = FromDIP(2);
-            gc.SetPen(pen(palette_.warning, BoardMetrics::conflictBorder));
+            gc.SetPen(pen(gc, palette_.warning, BoardMetrics::conflictBorder));
             gc.SetBrush(wxNullGraphicsBrush);
             gc.DrawRectangle(x + inset, y + inset, g.cell - 2 * inset, g.cell - 2 * inset);
         }
         if (incorrect) {
             gc.SetFont(markFont, palette_.warning);
-            drawCentered(gc, wxString::FromUTF8("\xC3\x97"), x + g.cell * 0.68, y + g.cell * 0.02,
-                         g.cell * 0.3, g.cell * 0.3);
+            drawCentered(gc, wxString::FromUTF8("\xC3\x97"), x + g.cell * 0.68, y + g.cell * 0.02, g.cell * 0.3,
+                         g.cell * 0.3);
         }
     }
+}
 
-    frame();
-
-    // The selected cell stays obvious on top of every highlight.
-    if (selected) {
-        const double inset = FromDIP(1);
-        gc.SetPen(pen(palette_.selectionBorder, BoardMetrics::selectionBorder));
-        gc.SetBrush(wxNullGraphicsBrush);
-        gc.DrawRectangle(cellX(colOf(*selected)) + inset, cellY(rowOf(*selected)) + inset,
-                         g.cell - 2 * inset, g.cell - 2 * inset);
+// Pencil marks on a 3x3 grid inside the cell at (x, y).
+void SudokuBoardPanel::drawNotes(wxGraphicsContext& gc, const PaintState& state, CandidateMask notes, double x,
+                                 double y, double cell, const wxFont& noteFont, const wxFont& markFont) const {
+    const double sub = cell / 3;
+    for (int digit = 1; digit <= 9; ++digit) {
+        if ((notes & digitMask(digit)) == 0) {
+            continue;
+        }
+        const double noteX = x + ((digit - 1) % 3) * sub;
+        const double noteY = y + ((digit - 1) / 3) * sub;
+        const bool match = digit == state.focusDigit;
+        if (match) {  // a filled tile and bold type, so it stands out by more than colour
+            gc.SetPen(wxNullGraphicsPen);
+            gc.SetBrush(gc.CreateBrush(wxBrush(palette_.selectionBorder)));
+            gc.DrawRoundedRectangle(noteX + 1, noteY + 1, sub - 2, sub - 2, FromDIP(3));
+        }
+        gc.SetFont(match ? markFont : noteFont, match ? palette_.boardBackground : palette_.notesText);
+        drawCentered(gc, wxString::Format("%d", digit), noteX, noteY, sub, sub);
     }
+}
+
+// The selected cell stays obvious on top of every highlight.
+void SudokuBoardPanel::drawSelection(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
+    if (!state.selected) {
+        return;
+    }
+    const double inset = FromDIP(1);
+    gc.SetPen(pen(gc, palette_.selectionBorder, BoardMetrics::selectionBorder));
+    gc.SetBrush(wxNullGraphicsBrush);
+    gc.DrawRectangle(g.left + colOf(*state.selected) * g.cell + inset, g.top + rowOf(*state.selected) * g.cell + inset,
+                     g.cell - 2 * inset, g.cell - 2 * inset);
 }
 
 }  // namespace sudoku::ui

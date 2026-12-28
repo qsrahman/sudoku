@@ -54,9 +54,8 @@ bool SaveManager::save(const GameState& state) const {
 }
 
 std::optional<GameState> SaveManager::load() const {
-    const auto text = readTextFile(path_);
-    if (!text) {
-        preserve_ = !quarantineIfPresent(path_);
+    const auto loaded = loadVersionedJson(path_, kSaveVersion, preserve_);
+    if (!loaded) {
         return std::nullopt;
     }
     const auto fail = [this]() -> std::optional<GameState> {
@@ -65,10 +64,7 @@ std::optional<GameState> SaveManager::load() const {
     };
 
     try {
-        const json doc = json::parse(*text);
-        if (!doc.is_object() || doc.value("version", json()) != kSaveVersion) {
-            return fail();
-        }
+        const json& doc = *loaded;
         GameState state;
         const auto difficulty = difficultyFromName(doc.at("difficulty").get<std::string>());
         const auto puzzle = Board::fromString(doc.at("puzzle").get<std::string>());
@@ -107,7 +103,7 @@ std::optional<GameState> SaveManager::load() const {
         }
         state.status = status == "paused" ? GameStatus::Paused : GameStatus::Active;
         return state;
-    } catch (const json::exception&) {  // malformed JSON, missing key or wrong type
+    } catch (const json::exception&) {  // missing key or wrong type
         return fail();
     }
 }

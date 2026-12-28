@@ -9,10 +9,6 @@ namespace sudoku {
 
 namespace {
 
-std::size_t sz(int value) {
-    return static_cast<std::size_t>(value);
-}
-
 std::chrono::steady_clock::time_point steadyNow() {
     return std::chrono::steady_clock::now();
 }
@@ -30,6 +26,15 @@ bool isValidPuzzle(const Board& puzzle, const Board& solution) {
 }
 
 
+// A game at its start: the puzzle with nothing entered, no time spent, nothing counted.
+GameState freshGame(const Board& puzzle, const Board& solution, Difficulty difficulty) {
+    GameState state;
+    state.puzzle = puzzle;
+    state.solution = solution;
+    state.difficulty = difficulty;
+    return state;
+}
+
 }  // namespace
 
 GameController::GameController(NowFn now) : now_(now ? std::move(now) : NowFn(&steadyNow)) {}
@@ -40,11 +45,7 @@ bool GameController::startGame(const Board& puzzle, const Board& solution, Diffi
     }
 
     stopClock();
-    GameState state;
-    state.puzzle = puzzle;
-    state.solution = solution;
-    state.difficulty = difficulty;
-    game_ = state;
+    game_ = freshGame(puzzle, solution, difficulty);
     clearHistory();
     startClock();
     return true;
@@ -86,20 +87,7 @@ void GameController::clearHistory() {
     removedNotes_ = {};
     undo_.clear();
     redo_.clear();
-    lockedDigit_ = 0;
-}
-
-void GameController::resetProgress() {
-    GameState& state = *game_;
-    state.playerValues = {};
-    state.notes = {};
-    state.selected.reset();
-    state.elapsed = {};
-    state.mistakes = 0;
-    state.hints = 0;
-    state.countedMistakes = {};
-    state.status = GameStatus::Active;
-    clearHistory();
+    input_.lockedDigit = 0;
 }
 
 bool GameController::restart() {
@@ -107,7 +95,8 @@ bool GameController::restart() {
         return false;
     }
     stopClock();
-    resetProgress();
+    game_ = freshGame(game_->puzzle, game_->solution, game_->difficulty);
+    clearHistory();
     startClock();
     return true;
 }
@@ -162,19 +151,26 @@ void GameController::clearSelection() {
     }
 }
 
-GameController::EditSnapshot GameController::snapshot() const {
-    return { game_->playerValues, game_->notes, eliminated_ };
+GameController::EditSnapshot GameController::snapshot(int removedCell) const {
+    EditSnapshot edit{ game_->playerValues, game_->notes, eliminated_, removedCell, {} };
+    if (removedCell >= 0) {
+        edit.removed = removedNotes_[sz(removedCell)];
+    }
+    return edit;
 }
 
 void GameController::restore(const EditSnapshot& edit) {
     game_->playerValues = edit.playerValues;
     game_->notes = edit.notes;
     eliminated_ = edit.eliminated;
+    if (edit.removedCell >= 0) {
+        removedNotes_[sz(edit.removedCell)] = edit.removed;
+    }
 }
 
-void GameController::recordEdit() {
+void GameController::recordEdit(int removedCell) {
     hint_.reset();
-    undo_.push_back(snapshot());
+    undo_.push_back(snapshot(removedCell));
     if (undo_.size() > kMaxHistory) {
         undo_.pop_front();
     }
@@ -186,7 +182,7 @@ bool GameController::enterValue(int cell, int digit) {
         return false;
     }
     GameState& state = *game_;
-    recordEdit();
+    recordEdit(cell);
 
     if (state.playerValues[sz(cell)] == digit) {  // typing the same digit again clears the cell
         clearValue(cell);
@@ -196,6 +192,17 @@ bool GameController::enterValue(int cell, int digit) {
         clearValue(cell);  // the replaced digit's notes come back before the new digit removes its own
     }
 
+    placeValue(cell, digit);
+    if (countMistake(cell, digit)) {
+        finish(GameStatus::Failed);
+    } else if (isSolved(currentBoard())) {
+        finish(GameStatus::Completed);
+    }
+    return true;
+}
+
+void GameController::placeValue(int cell, int digit) {
+    GameState& state = *game_;
     const CandidateMask bit = digitMask(digit);
     state.playerValues[sz(cell)] = static_cast<std::uint8_t>(digit);
     state.notes[sz(cell)] = 0;
@@ -208,27 +215,25 @@ bool GameController::enterValue(int cell, int digit) {
             removedNotes_[sz(cell)].set(sz(peer));
         }
     }
+}
 
-    if (digit != state.solution.at(cell)) {
-        CandidateMask& counted = state.countedMistakes[sz(cell)];
-        if ((counted & bit) == 0) {
-            counted = static_cast<CandidateMask>(counted | bit);
-            ++state.mistakes;
-            if (rules_.mistakeLimit > 0 && state.mistakes >= rules_.mistakeLimit) {
-                finish(GameStatus::Failed);
-                return true;
-            }
-        }
+// Counts a wrong digit the first time it is entered in a cell. True if that reaches the mistake limit.
+bool GameController::countMistake(int cell, int digit) {
+    GameState& state = *game_;
+    const CandidateMask bit = digitMask(digit);
+    CandidateMask& counted = state.countedMistakes[sz(cell)];
+    if (digit == state.solution.at(cell) || (counted & bit) != 0) {
+        return false;
     }
-    if (isSolved(currentBoard())) {
-        finish(GameStatus::Completed);
-    }
-    return true;
+    counted = static_cast<CandidateMask>(counted | bit);
+    ++state.mistakes;
+    return rules_.mistakeLimit > 0 && state.mistakes >= rules_.mistakeLimit;
 }
 
 // Empties a player cell and gives its digit back to the notes it was removed from, where it is still a
 // possible candidate. removedNotes_ is kept: undo can bring the value back, and a later clear then restores
-// the same notes. It is not saved, so a restored game restores nothing.
+// the same notes (snapshots carry the set, so undo and redo keep it in step). It is not saved, so a restored
+// game restores nothing.
 void GameController::clearValue(int cell) {
     GameState& state = *game_;
     const CandidateMask bit = digitMask(state.playerValues[sz(cell)]);
@@ -274,17 +279,17 @@ bool GameController::inputDigit(int digit) {
     if (!game_ || !game_->selected) {
         return false;
     }
-    return notesMode_ ? toggleNote(*game_->selected, digit) : enterValue(*game_->selected, digit);
+    return input_.notes ? toggleNote(*game_->selected, digit) : enterValue(*game_->selected, digit);
 }
 
 bool GameController::pressDigit(int digit) {
-    if (!digitLock_) {
+    if (!input_.digitLock) {
         return inputDigit(digit);
     }
     if (!isActive() || !isValidDigit(digit)) {
         return false;
     }
-    lockedDigit_ = lockedDigit_ == digit ? 0 : digit;
+    input_.lockedDigit = input_.lockedDigit == digit ? 0 : digit;
     return true;
 }
 
@@ -292,30 +297,34 @@ bool GameController::activateCell(int cell) {
     if (!selectCell(cell)) {
         return false;
     }
-    if (lockedDigit_ == 0) {
+    if (input_.lockedDigit == 0) {
         return true;
     }
-    const bool hadPlaces = remaining(lockedDigit_) > 0;
-    inputDigit(lockedDigit_);  // refuses clues and non-Active games itself
-    if (hadPlaces && remaining(lockedDigit_) == 0) {
-        for (int step = 1; step < kBoardSize; ++step) {
-            const int next = (lockedDigit_ - 1 + step) % kBoardSize + 1;
-            if (remaining(next) > 0) {
-                lockedDigit_ = next;
-                break;
-            }
-        }
+    const bool hadPlaces = remaining(input_.lockedDigit) > 0;
+    inputDigit(input_.lockedDigit);  // refuses clues and non-Active games itself
+    if (hadPlaces && remaining(input_.lockedDigit) == 0) {
+        advanceLockedDigit();
     }
     return true;
 }
 
+void GameController::advanceLockedDigit() {
+    for (int step = 1; step < kBoardSize; ++step) {
+        const int next = (input_.lockedDigit - 1 + step) % kBoardSize + 1;
+        if (remaining(next) > 0) {
+            input_.lockedDigit = next;
+            return;
+        }
+    }
+}
+
 bool GameController::noteCell(int cell) {
-    return lockedDigit_ != 0 && selectCell(cell) && toggleNote(cell, lockedDigit_);
+    return input_.lockedDigit != 0 && selectCell(cell) && toggleNote(cell, input_.lockedDigit);
 }
 
 int GameController::highlightedDigit() const {
-    if (lockedDigit_ != 0) {
-        return lockedDigit_;
+    if (input_.lockedDigit != 0) {
+        return input_.lockedDigit;
     }
     return game_ && game_->selected ? valueAt(*game_->selected) : 0;
 }
@@ -339,7 +348,7 @@ bool GameController::undo() {
         return false;
     }
     hint_.reset();
-    redo_.push_back(snapshot());
+    redo_.push_back(snapshot(undo_.back().removedCell));
     restore(undo_.back());
     undo_.pop_back();
     return true;
@@ -350,7 +359,7 @@ bool GameController::redo() {
         return false;
     }
     hint_.reset();
-    undo_.push_back(snapshot());
+    undo_.push_back(snapshot(redo_.back().removedCell));
     restore(redo_.back());
     redo_.pop_back();
     return true;
@@ -362,98 +371,6 @@ bool GameController::canUndo() const {
 
 bool GameController::canRedo() const {
     return isActive() && !redo_.empty();
-}
-
-Board GameController::hintBoard() const {
-    Board board;
-    for (int cell = 0; cell < kCellCount; ++cell) {
-        const int value = valueAt(cell);
-        if (value != 0 && value == game_->solution.at(cell)) {
-            board.set(cell, value);
-        }
-    }
-    return board;
-}
-
-GameController::HintResult GameController::requestHint() {
-    if (!isActive()) {
-        return HintResult::Unavailable;
-    }
-    GameState& state = *game_;
-    // hintBoard() holds only correct values, so it never has conflicts.
-    CandidateGrid grid = CandidateGrid::fromBoard(hintBoard());
-    for (std::size_t i = 0; i < grid.cands.size(); ++i) {
-        grid.cands[i] = static_cast<CandidateMask>(grid.cands[i] & ~eliminated_[i]);
-    }
-
-    if (!hint_) {
-        hint_ = findNextDeduction(grid);
-        if (!hint_) {
-            return HintResult::Unavailable;
-        }
-        if (hint_ != lastCountedHint_) {
-            ++state.hints;
-            lastCountedHint_ = hint_;
-        }
-        return HintResult::Shown;
-    }
-
-    const Deduction hint = *hint_;
-    hint_.reset();
-    if (hint.placeCell >= 0) {
-        enterValue(hint.placeCell, hint.placeDigit);
-        return HintResult::Applied;
-    }
-    recordEdit();
-    for (const Elimination& elimination : hint.eliminations) {
-        CandidateMask& removed = eliminated_[sz(elimination.cell)];
-        removed = static_cast<CandidateMask>(removed | elimination.digits);
-        if (state.playerValues[sz(elimination.cell)] != 0) {
-            continue;  // a wrong entry is sitting here; notes are only allowed on empty cells
-        }
-        CandidateMask& notes = state.notes[sz(elimination.cell)];
-        if (notes == 0) {
-            notes = grid.cands[sz(elimination.cell)];
-        }
-        notes = static_cast<CandidateMask>(notes & ~elimination.digits);
-    }
-    return HintResult::Applied;
-}
-
-bool GameController::canReveal() const {
-    if (!isActive() || !game_->selected) {
-        return false;
-    }
-    const int cell = *game_->selected;
-    return !isClue(cell) && valueAt(cell) != game_->solution.at(cell);
-}
-
-bool GameController::revealSelected() {
-    if (!canReveal()) {
-        return false;
-    }
-    const int cell = *game_->selected;
-    enterValue(cell, game_->solution.at(cell));
-    ++game_->hints;
-    return true;
-}
-
-bool GameController::fillCandidates() {
-    if (!isActive()) {
-        return false;
-    }
-    const Board board = currentBoard();
-    std::array<CandidateMask, kCellCount> notes{};
-    for (int cell = 0; cell < kCellCount; ++cell) {
-        // candidates() is empty for a filled cell
-        notes[sz(cell)] = static_cast<CandidateMask>(candidates(board, cell) & ~eliminated_[sz(cell)]);
-    }
-    if (notes == game_->notes) {
-        return false;
-    }
-    recordEdit();
-    game_->notes = notes;
-    return true;
 }
 
 void GameController::startClock() {

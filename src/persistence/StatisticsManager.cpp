@@ -63,19 +63,16 @@ std::optional<GameRecord> recordFromJson(const json& value) {
 
 StatisticsManager::StatisticsManager(std::filesystem::path directory)
     : path_(std::move(directory) / "completed-games.json") {
-    const auto text = readTextFile(path_);
-    if (!text) {
-        preserve_ = !quarantineIfPresent(path_);
+    const auto doc = loadVersionedJson(path_, kLogVersion, preserve_);
+    if (!doc) {
         return;
     }
-    const json doc = json::parse(*text, nullptr, false);
-    if (!doc.is_object() || doc.value("version", json()) != kLogVersion || !doc.contains("games") ||
-        !doc["games"].is_array()) {
+    if (!doc->contains("games") || !(*doc)["games"].is_array()) {
         preserve_ = !quarantineFile(path_);
         return;
     }
     bool skipped = false;
-    for (const json& entry : doc["games"]) {
+    for (const json& entry : (*doc)["games"]) {
         if (const auto record = recordFromJson(entry)) {
             records_.push_back(*record);
         } else {

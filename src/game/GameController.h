@@ -73,20 +73,18 @@ public:
     // The same actions on the selected cell: a digit key or number-pad press (a note in notes mode).
     bool inputDigit(int digit);
     bool eraseSelected();
-    void setNotesMode(bool on) { notesMode_ = on; }
-    void toggleNotesMode() { notesMode_ = !notesMode_; }
-    bool notesMode() const { return notesMode_; }
-
+    void toggleNotesMode() { input_.notes = !input_.notes; }
+    bool notesMode() const { return input_.notes; }
 
     // --- Digit-first input ---
     // While the digit lock is on, a digit is picked first and then applied to each cell activated. Like notes
     // mode it is not part of the saved game; the picked digit is forgotten when the game is replaced.
     void toggleDigitLock() {
-        digitLock_ = !digitLock_;
-        lockedDigit_ = 0;
+        input_.digitLock = !input_.digitLock;
+        input_.lockedDigit = 0;
     }
-    bool digitLock() const { return digitLock_; }
-    int lockedDigit() const { return lockedDigit_; }  // 0 = none
+    bool digitLock() const { return input_.digitLock; }
+    int lockedDigit() const { return input_.lockedDigit; }  // 0 = none
     // A digit key or number-pad press: picks (or, if already picked, drops) the digit while the lock is on,
     // else inputDigit().
     bool pressDigit(int digit);
@@ -154,17 +152,22 @@ private:
         std::array<std::uint8_t, kCellCount> playerValues;
         std::array<CandidateMask, kCellCount> notes;
         std::array<CandidateMask, kCellCount> eliminated;
+        // removedNotes_ of the one cell an edit changes (-1: none), so undo/redo keep it in step with the value.
+        int removedCell = -1;
+        std::bitset<kCellCount> removed;
     };
 
     bool isActive() const { return game_ && game_->status == GameStatus::Active; }
-    EditSnapshot snapshot() const;
+    EditSnapshot snapshot(int removedCell = -1) const;
     void restore(const EditSnapshot& edit);
-    void recordEdit();  // push an undo step before a change and drop any redo steps
+    void recordEdit(int removedCell = -1);  // push an undo step before a change and drop any redo steps
     void startClock();
     void stopClock();
     void finish(GameStatus status);
-    void resetProgress();
+    void placeValue(int cell, int digit);
+    bool countMistake(int cell, int digit);
     void clearHistory();  // forgets undo/redo, everything about hints and the picked digit
+    void advanceLockedDigit();  // once the picked digit is finished, picks the next unfinished one
 
     Board hintBoard() const;
     void clearValue(int cell);
@@ -179,9 +182,12 @@ private:
     // For each cell the player filled: the peers whose notes lost its digit (see clearValue()).
     std::array<std::bitset<kCellCount>, kCellCount> removedNotes_{};
     std::optional<GameState> game_;
-    bool notesMode_ = false;
-    bool digitLock_ = false;
-    int lockedDigit_ = 0;
+    // How digits are entered. Like the clock these belong to the controller, not to the saved game.
+    struct InputMode {
+        bool notes = false;
+        bool digitLock = false;
+        int lockedDigit = 0;
+    } input_;
     bool running_ = false;
     std::chrono::steady_clock::time_point runningSince_;
     std::deque<EditSnapshot> undo_;
