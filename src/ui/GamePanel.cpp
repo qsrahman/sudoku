@@ -469,40 +469,40 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
     }
 
     const int key = event.GetKeyCode();
-    int digit = 0;
-    if (key >= '1' && key <= '9') {
-        digit = key - '0';
-    } else if (key >= WXK_NUMPAD1 && key <= WXK_NUMPAD9) {
-        digit = key - WXK_NUMPAD0;
-    }
-
-    if (digit != 0) {
-        controller_.pressDigit(digit);
-    } else if (key == WXK_UP) {
-        controller_.moveSelection(-1, 0);
-    } else if (key == WXK_DOWN) {
-        controller_.moveSelection(1, 0);
-    } else if (key == WXK_LEFT) {
-        controller_.moveSelection(0, -1);
-    } else if (key == WXK_RIGHT) {
-        controller_.moveSelection(0, 1);
-    } else if (key == WXK_BACK || key == WXK_DELETE) {
-        controller_.eraseSelected();
-    } else if (key == 'H') {
-        hint();
-        return true;
-    } else if (key == 'N') {  // wx reports letters as upper case
-        controller_.toggleNotesMode();
-    } else if (key == 'L') {
-        controller_.toggleDigitLock();
-    } else if ((key == WXK_SPACE || key == WXK_RETURN) && focus == board_ &&
-               controller_.game()->status == GameStatus::Paused) {
-        controller_.resume();
-    } else if ((key == WXK_SPACE || key == WXK_RETURN) && focus == board_ && controller_.lockedDigit() != 0 &&
-               controller_.game()->selected) {
-        controller_.activateCell(*controller_.game()->selected);
-    } else {
-        return false;
+    switch (key) {
+        case WXK_UP: controller_.moveSelection(-1, 0); break;
+        case WXK_DOWN: controller_.moveSelection(1, 0); break;
+        case WXK_LEFT: controller_.moveSelection(0, -1); break;
+        case WXK_RIGHT: controller_.moveSelection(0, 1); break;
+        case WXK_BACK:
+        case WXK_DELETE: controller_.eraseSelected(); break;
+        case 'H':  // wx reports letters as upper case
+            hint();  // reports its own change
+            return true;
+        case 'N': controller_.toggleNotesMode(); break;
+        case 'L': controller_.toggleDigitLock(); break;
+        case WXK_SPACE:
+        case WXK_RETURN:
+            // Only on the board itself: a focused button uses these keys to press itself.
+            if (focus != board_) {
+                return false;
+            }
+            if (controller_.game()->status == GameStatus::Paused) {
+                controller_.resume();
+            } else if (controller_.lockedDigit() != 0 && controller_.game()->selected) {
+                controller_.activateCell(*controller_.game()->selected);
+            } else {
+                return false;
+            }
+            break;
+        default:
+            if (key >= '1' && key <= '9') {
+                controller_.pressDigit(key - '0');
+            } else if (key >= WXK_NUMPAD1 && key <= WXK_NUMPAD9) {
+                controller_.pressDigit(key - WXK_NUMPAD0);
+            } else {
+                return false;
+            }
     }
     notifyChanged();
     return true;
