@@ -5,6 +5,7 @@ include(Catch)
 add_executable(sudoku_tests
     test_smoke.cpp
     test_board.cpp
+    test_board_view.cpp
     test_solver.cpp
     test_difficulty.cpp
     test_generator.cpp

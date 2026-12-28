@@ -114,67 +114,6 @@ void SudokuBoardPanel::onLeftDown(wxMouseEvent& event) {
     }
 }
 
-// What one paint needs to know about the game, worked out once so the drawing steps only read it.
-struct SudokuBoardPanel::PaintState {
-    const GameState& game;
-    std::optional<int> selected;
-    int focusDigit = 0;
-    std::bitset<kCellCount> conflicts;
-    // Cells where the highlighted digit cannot go (the rows, columns and boxes already holding it), or, with no
-    // digit to highlight, the selected cell's row, column and box.
-    std::bitset<kCellCount> shaded;
-    // Cells of a shown hint: the pattern cells get a solid border, cells that lose candidates a dashed one.
-    std::bitset<kCellCount> hintPattern;
-    std::bitset<kCellCount> hintEliminated;
-    const Deduction* hint = nullptr;
-    // The cell a hint would fill shows only that digit, whatever is in it now.
-    int previewCell = -1;
-    bool showIncorrect = false;
-
-    bool incorrectShown(const GameController& controller, int cell) const {
-        return cell != previewCell && showIncorrect && controller.isIncorrect(cell);
-    }
-};
-
-SudokuBoardPanel::PaintState SudokuBoardPanel::makePaintState(const GameState& game) const {
-    PaintState state{ game, game.selected, controller_.highlightedDigit(), {}, {}, {}, {}, nullptr, -1,
-                      options_.showIncorrect };
-    if (options_.showConflicts) {
-        state.conflicts = controller_.conflicts();
-    }
-
-    const auto shadePeers = [&](int cell) {
-        for (const int peer : peersOf(cell)) {
-            state.shaded.set(sz(peer));
-        }
-    };
-    if (state.focusDigit != 0) {
-        for (int cell = 0; cell < kCellCount; ++cell) {
-            if (controller_.valueAt(cell) == state.focusDigit) {
-                shadePeers(cell);
-            }
-        }
-    } else if (state.selected) {
-        shadePeers(*state.selected);
-    }
-
-    if (const std::optional<Deduction>& hint = controller_.activeHint()) {
-        state.hint = &*hint;
-        for (const int cell : hint->cells) {
-            state.hintPattern.set(sz(cell));
-        }
-        if (hint->placeCell >= 0) {
-            state.hintPattern.set(sz(hint->placeCell));
-            state.previewCell = hint->placeCell;
-            state.conflicts.reset(sz(hint->placeCell));
-        }
-        for (const Elimination& e : hint->eliminations) {
-            state.hintEliminated.set(sz(e.cell));
-        }
-    }
-    return state;
-}
-
 wxGraphicsPen SudokuBoardPanel::pen(wxGraphicsContext& gc, const wxColour& colour, double widthDip) const {
     return gc.CreatePen(wxGraphicsPenInfo(colour).Width(FromDIP(1) * widthDip));
 }
@@ -208,12 +147,12 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
         return;
     }
 
-    const PaintState state = makePaintState(*game);
-    drawCellBackgrounds(gc, g, state);
+    const BoardView view = BoardView::of(controller_, options_);
+    drawCellBackgrounds(gc, g, view);
     drawGrid(gc, g);
-    drawCells(gc, g, state);
+    drawCells(gc, g, view, *game);
     drawFrame(gc, g);
-    drawSelection(gc, g, state);
+    drawSelection(gc, g, view);
 }
 
 void SudokuBoardPanel::drawOverlay(wxGraphicsContext& gc, const Geometry& g, bool paused) const {
@@ -261,20 +200,20 @@ void SudokuBoardPanel::drawGrid(wxGraphicsContext& gc, const Geometry& g) const 
 }
 
 // From most to least specific.
-void SudokuBoardPanel::drawCellBackgrounds(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
+void SudokuBoardPanel::drawCellBackgrounds(wxGraphicsContext& gc, const Geometry& g, const BoardView& view) const {
     gc.SetPen(wxNullGraphicsPen);
     for (int cell = 0; cell < kCellCount; ++cell) {
         const std::size_t i = sz(cell);
         wxColour fill = palette_.boardBackground;
-        if (state.selected && cell == *state.selected) {
+        if (view.selected && cell == *view.selected) {
             fill = palette_.selectedFill;
-        } else if (state.conflicts.test(i) || state.incorrectShown(controller_, cell)) {
+        } else if (view.conflicts.test(i) || view.incorrect.test(i)) {
             fill = palette_.warningFill;
-        } else if (state.hintPattern.test(i) || state.hintEliminated.test(i)) {
+        } else if (view.hintPattern.test(i) || view.hintEliminated.test(i)) {
             fill = palette_.hintFill;
-        } else if (state.focusDigit != 0 && controller_.valueAt(cell) == state.focusDigit) {
+        } else if (view.focusDigit != 0 && controller_.valueAt(cell) == view.focusDigit) {
             fill = palette_.matchFill;
-        } else if (state.shaded.test(i)) {
+        } else if (view.shaded.test(i)) {
             fill = palette_.peerFill;
         }
         if (fill != palette_.boardBackground) {
@@ -287,7 +226,8 @@ void SudokuBoardPanel::drawCellBackgrounds(wxGraphicsContext& gc, const Geometry
 // Values and notes. Clues are bold and dark; the player's entries are regular weight in the accent colour, so
 // the two differ by more than colour. Warnings add a shape: a border for a rule conflict and a cross mark for
 // an incorrect entry.
-void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
+void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const BoardView& view,
+                                 const GameState& game) const {
     const wxFont clueFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_BOLD);
     const wxFont entryFont = fontWithPixelHeight(g.cell * BoardMetrics::valueFontRatio, wxFONTWEIGHT_NORMAL);
     const wxFont noteFont = fontWithPixelHeight(g.cell * BoardMetrics::noteFontRatio, wxFONTWEIGHT_NORMAL);
@@ -297,9 +237,9 @@ void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const
         const double x = g.left + colOf(cell) * g.cell;
         const double y = g.top + rowOf(cell) * g.cell;
         const int value = controller_.valueAt(cell);
-        const bool preview = cell == state.previewCell;
-        const bool conflict = state.conflicts.test(i);
-        const bool incorrect = state.incorrectShown(controller_, cell);
+        const bool preview = cell == view.previewCell;
+        const bool conflict = view.conflicts.test(i);
+        const bool incorrect = view.incorrect.test(i);
 
         if (value != 0 && !preview) {
             const bool clue = controller_.isClue(cell);
@@ -308,12 +248,12 @@ void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const
                                                             : palette_.playerText;
             gc.SetFont(clue ? clueFont : entryFont, colour);
             drawCentered(gc, wxString::Format("%d", value), x, y, g.cell, g.cell);
-        } else if (!preview && state.game.notes[i] != 0) {
-            drawNotes(gc, state, state.game.notes[i], x, y, g.cell, noteFont, markFont);
+        } else if (!preview && game.notes[i] != 0) {
+            drawNotes(gc, view, game.notes[i], x, y, g.cell, noteFont, markFont);
         }
-        if (state.hintPattern.test(i) || state.hintEliminated.test(i)) {
+        if (view.hintPattern.test(i) || view.hintEliminated.test(i)) {
             const double inset = FromDIP(3);
-            const bool dashed = !state.hintPattern.test(i);
+            const bool dashed = !view.hintPattern.test(i);
             gc.SetPen(gc.CreatePen(wxGraphicsPenInfo(palette_.hintBorder)
                                        .Width(FromDIP(1) * BoardMetrics::conflictBorder)
                                        .Style(dashed ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID)));
@@ -322,7 +262,7 @@ void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const
         }
         if (preview) {  // the digit the hint would enter
             gc.SetFont(entryFont, palette_.hintBorder);
-            drawCentered(gc, wxString::Format("%d", state.hint->placeDigit), x, y, g.cell, g.cell);
+            drawCentered(gc, wxString::Format("%d", view.previewDigit), x, y, g.cell, g.cell);
         }
         if (conflict) {
             const double inset = FromDIP(2);
@@ -339,7 +279,7 @@ void SudokuBoardPanel::drawCells(wxGraphicsContext& gc, const Geometry& g, const
 }
 
 // Pencil marks on a 3x3 grid inside the cell at (x, y).
-void SudokuBoardPanel::drawNotes(wxGraphicsContext& gc, const PaintState& state, CandidateMask notes, double x,
+void SudokuBoardPanel::drawNotes(wxGraphicsContext& gc, const BoardView& view, CandidateMask notes, double x,
                                  double y, double cell, const wxFont& noteFont, const wxFont& markFont) const {
     const double sub = cell / 3;
     for (int digit = 1; digit <= 9; ++digit) {
@@ -348,7 +288,7 @@ void SudokuBoardPanel::drawNotes(wxGraphicsContext& gc, const PaintState& state,
         }
         const double noteX = x + ((digit - 1) % 3) * sub;
         const double noteY = y + ((digit - 1) / 3) * sub;
-        const bool match = digit == state.focusDigit;
+        const bool match = digit == view.focusDigit;
         if (match) {  // a filled tile and bold type, so it stands out by more than colour
             gc.SetPen(wxNullGraphicsPen);
             gc.SetBrush(gc.CreateBrush(wxBrush(palette_.selectionBorder)));
@@ -360,14 +300,14 @@ void SudokuBoardPanel::drawNotes(wxGraphicsContext& gc, const PaintState& state,
 }
 
 // The selected cell stays obvious on top of every highlight.
-void SudokuBoardPanel::drawSelection(wxGraphicsContext& gc, const Geometry& g, const PaintState& state) const {
-    if (!state.selected) {
+void SudokuBoardPanel::drawSelection(wxGraphicsContext& gc, const Geometry& g, const BoardView& view) const {
+    if (!view.selected) {
         return;
     }
     const double inset = FromDIP(1);
     gc.SetPen(pen(gc, palette_.selectionBorder, BoardMetrics::selectionBorder));
     gc.SetBrush(wxNullGraphicsBrush);
-    gc.DrawRectangle(g.left + colOf(*state.selected) * g.cell + inset, g.top + rowOf(*state.selected) * g.cell + inset,
+    gc.DrawRectangle(g.left + colOf(*view.selected) * g.cell + inset, g.top + rowOf(*view.selected) * g.cell + inset,
                      g.cell - 2 * inset, g.cell - 2 * inset);
 }
 

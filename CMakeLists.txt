@@ -55,6 +55,7 @@ add_library(sudoku_core STATIC
     src/sudoku/PuzzleGenerator.cpp
     src/game/GameController.cpp
     src/game/GameControllerHints.cpp
+    src/game/BoardView.cpp
     src/game/GameSession.cpp
     src/game/TimeFormat.cpp
     src/game/Statistics.cpp
