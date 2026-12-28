@@ -61,6 +61,8 @@ private:
     // Redraws the icons and digit labels in the current palette's colours.
     void applyButtonColours();
     void updateDigitLabels();
+    wxString statusText() const;
+    wxString noteText() const;
     // Shows the pause/play and notes icons for the current state. Only touches a button whose icon changed,
     // unless `force` (after the palette changed).
     void updateStateIcons(bool force = false);
