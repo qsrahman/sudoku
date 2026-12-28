@@ -229,9 +229,7 @@ void MainFrame::onClose(wxCloseEvent& event) {
     discardPendingPuzzle();  // joins the generator before anything it posts to can disappear
     session_.save();
     saveSettings();
-    if (writeFailed_) {
-        warnWriteFailure();  // now: a queued warning would be dropped with the frame
-    }
+    warnWriteFailure();  // now: a queued warning would be dropped with the frame
     event.Skip();      // continue with the default close, which destroys the frame
 }
 
@@ -285,17 +283,17 @@ void MainFrame::showStatistics() {
 }
 
 void MainFrame::noteWrite(bool succeeded) {
-    if (!succeeded && !writeFailed_) {
-        writeFailed_ = true;
+    if (!succeeded && writeWarning_ == WriteWarning::None) {
+        writeWarning_ = WriteWarning::Pending;
         CallAfter([this] { warnWriteFailure(); });  // not from inside the event that caused the write
     }
 }
 
 void MainFrame::warnWriteFailure() {
-    if (writeWarned_) {
+    if (writeWarning_ != WriteWarning::Pending) {
         return;
     }
-    writeWarned_ = true;
+    writeWarning_ = WriteWarning::Shown;
     wxMessageBox("Your game, settings or statistics could not be saved. Check that this folder is writable "
                  "and the disk has space:\n\n" +
                      wxString(dataDir_.wstring()),

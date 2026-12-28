@@ -54,6 +54,7 @@ private:
     void saveSettings();
     // The first failed write of a run is reported; later ones are silent.
     void noteWrite(bool succeeded);
+    // Shows the warning if a failed write has not been reported yet.
     void warnWriteFailure();
     void restoreWindowGeometry();
 
@@ -71,8 +72,7 @@ private:
     // than replacing the game under the dialog.
     std::optional<sudoku::GeneratedPuzzle> held_;
     bool dialogOpen_ = false;
-    bool writeFailed_ = false;
-    bool writeWarned_ = false;
+    enum class WriteWarning { None, Pending, Shown } writeWarning_ = WriteWarning::None;
     int currentRequest_ = 0;           // only the result of this request is accepted; older ones are stale
     sudoku::Settings settings_;
     std::optional<sudoku::WindowGeometry> window_;  // last normal window placement, as stored
