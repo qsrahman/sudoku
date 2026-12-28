@@ -1,8 +1,6 @@
 // The menu bar of MainFrame: its items, their enabled state and what they do.
 #include "app/MainFrame.h"
 
-#include <optional>
-
 #include <wx/menu.h>
 
 #include "ui/GameEvents.h"
@@ -83,35 +81,29 @@ void MainFrame::bindMenuHandlers() {
     const auto enableWhen = [this](int id, auto condition) {
         Bind(wxEVT_UPDATE_UI, [condition](wxUpdateUIEvent& event) { event.Enable(condition()); }, id);
     };
-    const auto status = [this]() -> std::optional<GameStatus> {
-        return controller_.game() ? std::optional<GameStatus>(controller_.game()->status) : std::nullopt;
-    };
     enableWhen(wxID_UNDO, [this] { return controller_.canUndo(); });
     enableWhen(wxID_REDO, [this] { return controller_.canRedo(); });
     enableWhen(ID_RESTART, [this] { return controller_.hasGame(); });
-    enableWhen(ID_PAUSE, [status] {
-        return status() == GameStatus::Active || status() == GameStatus::Paused;
-    });
-    enableWhen(ID_ERASE, [status] { return status() == GameStatus::Active; });
-    enableWhen(ID_HINT, [status] { return status() == GameStatus::Active; });
-    enableWhen(ID_FILL_NOTES, [status] { return status() == GameStatus::Active; });
+    enableWhen(ID_PAUSE, [this] { return controller_.isActive() || controller_.isPaused(); });
+    enableWhen(ID_ERASE, [this] { return controller_.isActive(); });
+    enableWhen(ID_HINT, [this] { return controller_.isActive(); });
+    enableWhen(ID_FILL_NOTES, [this] { return controller_.isActive(); });
     enableWhen(ID_REVEAL, [this] { return controller_.canReveal(); });
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
              event.Check(controller_.notesMode());
-             event.Enable(controller_.game() && controller_.game()->status == GameStatus::Active);
+             event.Enable(controller_.isActive());
          },
          ID_NOTES);
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
              event.Check(controller_.digitLock());
-             event.Enable(controller_.game() && controller_.game()->status == GameStatus::Active);
+             event.Enable(controller_.isActive());
          },
          ID_DIGIT_LOCK);
     Bind(wxEVT_UPDATE_UI,
          [this](wxUpdateUIEvent& event) {
-             const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
-             event.SetText(paused ? "Resume\tCtrl+P" : "Pause\tCtrl+P");
+             event.SetText(controller_.isPaused() ? "Resume\tCtrl+P" : "Pause\tCtrl+P");
          },
          ID_PAUSE);
 }

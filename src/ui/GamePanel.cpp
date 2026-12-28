@@ -65,7 +65,7 @@ void GamePanel::applyButtonColours() {
 
 // A filled pencil while notes mode is on: the toggle's own look is only grey when the window is inactive.
 void GamePanel::updateStateIcons(bool force) {
-    const bool paused = controller_.game() && controller_.game()->status == GameStatus::Paused;
+    const bool paused = controller_.isPaused();
     if (force || paused != showsPlay_) {
         showsPlay_ = paused;
         pauseButton_->SetBitmap(paused ? icons_.play : icons_.pause, wxTOP);
@@ -126,8 +126,7 @@ void GamePanel::sendMenuCommand(int id) {
 void GamePanel::hint() {
     const auto result = controller_.requestHint();
     notifyChanged();  // the frame clears any old message and redraws
-    if (result == GameController::HintResult::Unavailable && controller_.game() &&
-        controller_.game()->status == GameStatus::Active) {
+    if (result == GameController::HintResult::Unavailable && controller_.isActive()) {
         hintMessage_ = "No logical hint is available here. Use Reveal to fill the selected cell.";
         updateFromGame();
     }
@@ -227,8 +226,8 @@ void GamePanel::updateTimer() {
 
 void GamePanel::updateFromGame() {
     const auto& game = controller_.game();
-    const bool active = game && game->status == GameStatus::Active;
-    const bool paused = game && game->status == GameStatus::Paused;
+    const bool active = controller_.isActive();
+    const bool paused = controller_.isPaused();
 
     updateTimer();
     countersLabel_->SetLabel(plural(game ? game->mistakes : 0, "mistake") + wxString::FromUTF8(" \xC2\xB7 ") +
@@ -283,7 +282,7 @@ wxString GamePanel::statusText() const {
 
 // The shown hint, else what the current mode does. Nothing about cells while the board is hidden or finished.
 wxString GamePanel::noteText() const {
-    if (!controller_.game() || controller_.game()->status != GameStatus::Active) {
+    if (!controller_.isActive()) {
         return {};
     }
     if (const auto& hint = controller_.activeHint()) {
@@ -332,7 +331,7 @@ bool GamePanel::handleKey(wxKeyEvent& event) {
             if (focus != board_) {
                 return false;
             }
-            if (controller_.game()->status == GameStatus::Paused) {
+            if (controller_.isPaused()) {
                 controller_.resume();
             } else if (controller_.lockedDigit() != 0 && controller_.game()->selected) {
                 controller_.activateCell(*controller_.game()->selected);

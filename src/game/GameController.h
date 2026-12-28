@@ -127,6 +127,9 @@ public:
 
     // --- Queries ---
     bool hasGame() const { return game_.has_value(); }
+    // Edits are accepted only while a game is Active; a Paused one waits to be resumed.
+    bool isActive() const { return game_ && game_->status == GameStatus::Active; }
+    bool isPaused() const { return game_ && game_->status == GameStatus::Paused; }
     const std::optional<GameState>& game() const { return game_; }
     std::chrono::steady_clock::duration elapsed() const;
 
@@ -157,7 +160,6 @@ private:
         std::bitset<kCellCount> removed;
     };
 
-    bool isActive() const { return game_ && game_->status == GameStatus::Active; }
     EditSnapshot snapshot(int removedCell = -1) const;
     void restore(const EditSnapshot& edit);
     void recordEdit(int removedCell = -1);  // push an undo step before a change and drop any redo steps

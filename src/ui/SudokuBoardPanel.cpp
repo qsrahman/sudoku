@@ -99,11 +99,10 @@ void SudokuBoardPanel::notifyChanged() {
 
 void SudokuBoardPanel::onLeftDown(wxMouseEvent& event) {
     SetFocus();
-    const auto& game = controller_.game();
-    if (!game) {
+    if (!controller_.hasGame()) {
         return;
     }
-    if (game->status == GameStatus::Paused) {
+    if (controller_.isPaused()) {
         controller_.resume();  // the paused board is hidden; a click brings it back
         notifyChanged();
         return;
@@ -140,7 +139,7 @@ void SudokuBoardPanel::onPaint(wxPaintEvent&) {
     gc.DrawRectangle(g.left, g.top, g.side(), g.side());
 
     const auto& game = controller_.game();
-    if (!game || game->status == GameStatus::Paused) {
+    if (!game || controller_.isPaused()) {
         // No grid contents: the board is hidden while paused and empty while a puzzle is being generated.
         drawOverlay(gc, g, game.has_value());
         drawFrame(gc, g);
