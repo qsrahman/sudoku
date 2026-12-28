@@ -186,8 +186,10 @@ TEST_CASE("the controller refuses inconsistent saved games", "[persistence][save
 TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings]") {
     TempDir dir;
     const SettingsManager manager(dir.path);
-    REQUIRE(manager.load().settings == Settings{});  // missing file: defaults
-    REQUIRE_FALSE(manager.load().window.has_value());
+    REQUIRE(manager.loaded().settings == Settings{});  // missing file: defaults
+    REQUIRE_FALSE(manager.loaded().window.has_value());
+    // The file is read when a manager is created, so each check below makes a new one.
+    const auto reload = [&] { return SettingsManager(dir.path).loaded(); };
 
     StoredSettings stored;
     stored.settings.theme = Theme::Dark;
@@ -199,14 +201,14 @@ TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings
     stored.settings.confirmAbandon = false;
     stored.window = WindowGeometry{ -20, 40, 900, 700 };
     REQUIRE(manager.save(stored));
-    const StoredSettings loaded = manager.load();
+    const StoredSettings loaded = reload();
     REQUIRE(loaded.settings == stored.settings);
     REQUIRE(loaded.window == stored.window);
 
     writeRaw(manager.path(),
              R"({"version":1,"theme":"purple","defaultDifficulty":"Nonsense","mistakeLimit":500,"showTimer":"yes",
                  "checkIncorrect":true,"window":{"x":1,"y":2,"width":0,"height":5}})");
-    const StoredSettings partial = manager.load();
+    const StoredSettings partial = reload();
     REQUIRE(partial.settings.theme == Theme::System);
     REQUIRE(partial.settings.defaultDifficulty == Difficulty::Easy);
     REQUIRE(partial.settings.mistakeLimit == 0);
@@ -215,7 +217,7 @@ TEST_CASE("settings round-trip and tolerate bad fields", "[persistence][settings
     REQUIRE_FALSE(partial.window.has_value());
 
     writeRaw(manager.path(), "{broken");
-    REQUIRE(manager.load().settings == Settings{});
+    REQUIRE(reload().settings == Settings{});
     REQUIRE_FALSE(fs::exists(manager.path()));
 }
 
@@ -318,7 +320,7 @@ TEST_CASE("a version field of the wrong type is rejected, not thrown", "[persist
         writeRaw(dir.path / "current-game.json", doc);
         writeRaw(dir.path / "completed-games.json", doc);
 
-        REQUIRE_NOTHROW(SettingsManager(dir.path).load());
+        REQUIRE_NOTHROW(SettingsManager(dir.path));
         REQUIRE_NOTHROW(SaveManager(dir.path).load());
         REQUIRE_NOTHROW(StatisticsManager(dir.path));
     }
@@ -336,7 +338,6 @@ TEST_CASE("a corrupt file that cannot be moved aside is left untouched", "[persi
     }
 
     SettingsManager settings(dir.path);
-    settings.load();
     REQUIRE_FALSE(settings.save({}));
 
     SaveManager saves(dir.path);
@@ -363,7 +364,7 @@ TEST_CASE("a file that cannot be read is moved aside, not overwritten", "[persis
         fs::permissions(dir.path / name, fs::perms::none);
     }
 
-    SettingsManager(dir.path).load();
+    const SettingsManager settings(dir.path);  // reading it moves the unreadable file aside
     REQUIRE_FALSE(SaveManager(dir.path).load().has_value());
     REQUIRE(StatisticsManager(dir.path).records().empty());
 

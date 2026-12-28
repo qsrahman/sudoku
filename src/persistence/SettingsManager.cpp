@@ -20,19 +20,20 @@ void readBool(const json& doc, const char* key, bool& target) {
 
 }  // namespace
 
-StoredSettings SettingsManager::load() const {
-    StoredSettings stored;
-    const auto loaded = loadVersionedJson(path_, kSettingsVersion, preserve_);
-    if (!loaded) {
-        return stored;
-    }
-    const json& doc = *loaded;
+SettingsManager::SettingsManager(std::filesystem::path directory) : path_(std::move(directory) / "settings.json") {
+    load();
+}
 
-    Settings& s = stored.settings;
-    if (const auto it = doc.find("defaultDifficulty"); it != doc.end() && it->is_string()) {
+void SettingsManager::load() {
+    const auto doc = loadVersionedJson(path_, kSettingsVersion, preserve_);
+    if (!doc) {
+        return;
+    }
+    Settings& s = loaded_.settings;
+    if (const auto it = doc->find("defaultDifficulty"); it != doc->end() && it->is_string()) {
         s.defaultDifficulty = difficultyFromName(it->get<std::string>()).value_or(s.defaultDifficulty);
     }
-    if (const auto it = doc.find("theme"); it != doc.end() && it->is_string()) {
+    if (const auto it = doc->find("theme"); it != doc->end() && it->is_string()) {
         const std::string name = it->get<std::string>();
         if (name == "light") {
             s.theme = Theme::Light;
@@ -40,17 +41,17 @@ StoredSettings SettingsManager::load() const {
             s.theme = Theme::Dark;
         }  // "system" and anything unknown keep the default
     }
-    readBool(doc, "highlightConflicts", s.highlightConflicts);
-    readBool(doc, "checkIncorrect", s.checkIncorrect);
-    readBool(doc, "showTimer", s.showTimer);
-    readBool(doc, "confirmAbandon", s.confirmAbandon);
-    if (const auto it = doc.find("mistakeLimit");
-        it != doc.end() && it->is_number_integer() && it->get<long long>() >= 0 &&
+    readBool(*doc, "highlightConflicts", s.highlightConflicts);
+    readBool(*doc, "checkIncorrect", s.checkIncorrect);
+    readBool(*doc, "showTimer", s.showTimer);
+    readBool(*doc, "confirmAbandon", s.confirmAbandon);
+    if (const auto it = doc->find("mistakeLimit");
+        it != doc->end() && it->is_number_integer() && it->get<long long>() >= 0 &&
         it->get<long long>() <= kMaxMistakeLimit) {
         s.mistakeLimit = it->get<int>();
     }
 
-    if (const auto it = doc.find("window"); it != doc.end() && it->is_object()) {
+    if (const auto it = doc->find("window"); it != doc->end() && it->is_object()) {
         const auto field = [&](const char* key) -> std::optional<int> {
             const auto f = it->find(key);
             if (f == it->end() || !f->is_number_integer()) {
@@ -67,10 +68,9 @@ StoredSettings SettingsManager::load() const {
         const auto w = field("width");
         const auto h = field("height");
         if (x && y && w && h && *w > 0 && *h > 0) {
-            stored.window = WindowGeometry{ *x, *y, *w, *h };
+            loaded_.window = WindowGeometry{ *x, *y, *w, *h };
         }
     }
-    return stored;
 }
 
 bool SettingsManager::save(const StoredSettings& stored) const {

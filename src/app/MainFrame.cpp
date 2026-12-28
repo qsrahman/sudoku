@@ -83,7 +83,7 @@ MainFrame::MainFrame()
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { panel_->updateTimer(); }, ID_CLOCK_TIMER);
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) { session_.save(); }, ID_AUTOSAVE_TIMER);
 
-    const StoredSettings stored = settingsStore_.load();
+    const StoredSettings& stored = settingsStore_.loaded();
     settings_ = stored.settings;
     window_ = stored.window;
     applySettings();
