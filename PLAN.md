@@ -61,7 +61,12 @@ sudoku/
 │   ├── test_solver.cpp
 │   ├── test_generator.cpp
 │   ├── test_difficulty.cpp
-│   ├── test_game_state.cpp
+│   ├── game_fixture.h                # shared by the test_game_*.cpp files
+│   ├── test_game_lifecycle.cpp
+│   ├── test_game_editing.cpp
+│   ├── test_game_rules.cpp
+│   ├── test_game_hints.cpp
+│   ├── test_game_input.cpp
 │   └── test_persistence.cpp
 │
 └── resources/                         # Only if platform resource files are needed
