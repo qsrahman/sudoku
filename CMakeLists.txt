@@ -71,6 +71,7 @@ sudoku_enable_warnings(sudoku_core)
 add_executable(sudoku WIN32 MACOSX_BUNDLE
     src/app/SudokuApp.cpp
     src/app/MainFrame.cpp
+    src/app/MainFrameMenus.cpp
     src/app/GenerationWorker.cpp
     src/ui/GamePanel.cpp
     src/ui/SudokuBoardPanel.cpp
